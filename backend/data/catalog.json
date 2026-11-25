@@ -83,8 +83,8 @@
         "hu": "DUPLA ESPRESSO"
       },
       "desc": {
-        "en": "The same shot, twice over. Denser crema, a longer finish — for when a single is just the warm-up.",
-        "hu": "Ugyanaz a shot, kétszeres adagban. Sűrűbb crema, hosszabb lecsengés — annak, akinek a szimpla csak bemelegítés."
+        "en": "Two shots of espresso in one cup. Denser crema, a longer finish — for when a single is just the warm-up.",
+        "hu": "Két shot espresso egy csészében. Sűrűbb crema, hosszabb lecsengés — annak, akinek a szimpla csak bemelegítés."
       },
       "tip": {
         "en": "Ask for a glass of soda water alongside — every layer reads cleaner between sips.",
@@ -935,8 +935,8 @@
         "hu": "BRAZIL–KOLUMBIAI SZEMES KÁVÉ 250 G"
       },
       "desc": {
-        "en": "Our Brazilian–Colombian blend in whole beans, to take home: a lighter roast with a fruitier taste, from a Hungarian roaster.",
-        "hu": "A brazil–kolumbiai blendünk szemesen, hazavinni: világosabb pörkölés, gyümölcsösebb íz, egy magyar pörkölőtől."
+        "en": "Our Brazilian–Colombian blend in whole beans, for home: a lighter roast with a fruitier taste, from a Hungarian roaster.",
+        "hu": "A brazil–kolumbiai kávékeverékünk szemesen, otthonra: világosabb pörkölés, gyümölcsösebb íz, egy magyar pörkölőtől."
       },
       "stock_photos": true
     },
@@ -956,8 +956,8 @@
         "hu": "SPECIALITY SZEMES KÁVÉ 250 G"
       },
       "desc": {
-        "en": "Speciality whole beans to take home, from the same Hungarian roaster whose coffee we brew at the bar.",
-        "hu": "Specialty szemes kávé hazavinni, ugyanattól a magyar pörkölőtől, akinek a kávéját a pultnál is főzzük."
+        "en": "Speciality whole beans for home, from the same Hungarian roaster whose coffee we brew at the bar.",
+        "hu": "Specialty szemes kávé otthonra, ugyanattól a magyar pörkölőtől, akinek a kávéját a pultnál is főzzük."
       },
       "stock_photos": true
     },
@@ -986,8 +986,8 @@
         "hu": "Tonik, jég, és egy shot a tetején. Keserű, pezsgő, citrusos — nyáron ez fogy a legjobban."
       },
       "tip": {
-        "en": "Don't stir it. The layers are best kept apart, and it looks like something that way.",
-        "hu": "Ne keverd meg. A rétegek szétválva a legjobbak, és úgy is néz ki valahogy."
+        "en": "Don't stir it: layered is best, for the taste and for the look.",
+        "hu": "Ne keverd meg: rétegezve a legjobb, ízre és kinézetre is."
       },
       "ingredients": {
         "en": [
@@ -1092,7 +1092,7 @@
       },
       "tip": {
         "en": "The 5dl comes with two straws if you ask; it's a size built for sharing.",
-        "hu": "Az 5 decis változat két szívószállal jön, ha megkéred — ez egy megosztható méret."
+        "hu": "Az 5 dl-es két szívószállal jön, ha kéred — ez egy megosztható méret."
       },
       "ingredients": {
         "en": [
@@ -1217,8 +1217,8 @@
         "hu": "&T PERSIAN ROSE TONIC 0,2 L"
       },
       "desc": {
-        "en": "Rose tonic. Perfumed, faintly pink, and not for everyone.",
-        "hu": "Rózsás tonik. Parfümös, halványrózsaszín, és nem mindenkinek való."
+        "en": "Rose tonic. Perfumed, faintly pink, and a truly unusual taste.",
+        "hu": "Rózsás tonik. Parfümös, halványrózsaszín, igazán különleges ízvilággal."
       },
       "stock_photos": true
     },
@@ -1322,8 +1322,8 @@
         "hu": "COCA-COLA ZERO 0,33 L"
       },
       "desc": {
-        "en": "The same, without the sugar.",
-        "hu": "Ugyanaz, cukor nélkül."
+        "en": "The classic Coca-Cola taste, without the sugar. Cold.",
+        "hu": "A klasszikus Coca-Cola íze, cukor nélkül. Hidegen."
       },
       "stock_photos": true
     },
@@ -1385,8 +1385,8 @@
         "hu": "SAN BENEDETTO SZÉNSAVMENTES VÍZ 0,5 L"
       },
       "desc": {
-        "en": "The same Italian spring, without the bubbles.",
-        "hu": "Ugyanaz az olasz forrás, buborékok nélkül."
+        "en": "Italian mineral water, without bubbles. Half a litre, cold.",
+        "hu": "Olasz ásványvíz, szénsav nélkül. Fél liter, hideg."
       },
       "stock_photos": true
     },
@@ -1500,8 +1500,8 @@
         "hu": "PESTO SZENDVICS"
       },
       "desc": {
-        "en": "Basil pesto, mozzarella and tomato, grilled crisp. The vegetarian standard.",
-        "hu": "Bazsalikomos pesto, mozzarella és paradicsom, ropogósra grillezve. A vegetáriánus alapérték."
+        "en": "Basil pesto, mozzarella and tomato, grilled crisp. The vegetarian classic.",
+        "hu": "Bazsalikomos pesto, mozzarella és paradicsom, ropogósra grillezve. A vegetáriánus klasszikus."
       },
       "tip": {
         "en": "It comes grilled. If you want it cold, say so at the counter; it works that way too.",
@@ -1669,8 +1669,8 @@
         "hu": "A házi szendvicsünk: pulyka, cheddar, avokádó és pirított hagyma. Ezt ettük meg a legtöbbször teszteléskor."
       },
       "tip": {
-        "en": "If you try one of the six, make it this one. That's why our name is on it.",
-        "hu": "Ha csak egyet próbálsz ki a hatból, ezt. Ezért van rajta a nevünk."
+        "en": "If you only try one of the six, make it this one. There's a reason it carries our name.",
+        "hu": "Ha csak egyet próbálsz ki a hatból, ez a tökéletes választás. Nem véletlenül kapta a nevünket."
       },
       "ingredients": {
         "en": [
@@ -2112,8 +2112,8 @@
         "hu": "NUTELLÁS GOFRI"
       },
       "desc": {
-        "en": "A waffle baked to order, with Nutella and fresh banana. Made when you ask, which is why it takes a while.",
-        "hu": "Frissen sütött gofri, Nutellával és friss banánnal. Rendelésre készül, ezért kell rá várni."
+        "en": "A waffle baked to order, with Nutella and fresh banana. Made when you ask, so it takes a while, but it's worth it.",
+        "hu": "Frissen sütött gofri, Nutellával és friss banánnal. Rendelésre készül, ezért kell rá várni, de megéri."
       },
       "tip": {
         "en": "Eight minutes in the iron. Get a coffee while you wait; we don't rush it.",
@@ -2160,8 +2160,8 @@
         "hu": "PISZTÁCIÁS GOFRI"
       },
       "desc": {
-        "en": "The same waffle with pistachio paste and crushed pistachio. Saltier and nuttier than the Nutella one.",
-        "hu": "Ugyanaz a gofri, pisztáciakrémmel és darált pisztáciával. Sósabb és diósabb, mint a nutellás."
+        "en": "A waffle baked to order, with pistachio paste, crushed pistachio and whipped cream. Saltier and nuttier than the Nutella one.",
+        "hu": "Frissen sütött gofri pisztáciakrémmel, darált pisztáciával és tejszínhabbal. Sósabb és diósabb, mint a nutellás."
       },
       "tip": {
         "en": "If you can't choose between the two, this is the grown-up one.",
@@ -2309,8 +2309,8 @@
         "hu": "ÁFONYÁS MUFFIN"
       },
       "desc": {
-        "en": "A soft muffin with whole blueberries and lemon zest. The less chocolatey morning.",
-        "hu": "Puha muffin egész áfonyaszemekkel és citromhéjjal. A kevésbé csokis reggel."
+        "en": "A soft muffin with whole blueberries and lemon zest. For a fruity start to the day.",
+        "hu": "Puha muffin egész áfonyaszemekkel és citromhéjjal. Ha gyümölcsösen kezdenéd a napot."
       },
       "pairings": [
         "green-tea",

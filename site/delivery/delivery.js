@@ -23,7 +23,7 @@
 
   // The fee rule comes from the API (GET /slots, GET /groups/:code); these are the values until it answers.
   const RULES = { freeFrom: 5, fee: 490 };
-  const FEE_TEXT = { chip: '{n} italtól ingyenes kiszállítás, alatta {fee}', how: 'Ami addig ki van fizetve, azt visszük. {n} italtól ingyenes a kiszállítás.' };
+  const FEE_TEXT = { chip: 'Kiszállítás {fee}, {n} italtól ingyenes', how: 'Ami addig ki van fizetve, azt visszük. {n} italtól ingyenes a kiszállítás.' };
   function setRules(freeFrom, fee) {
     if (Number.isFinite(freeFrom)) RULES.freeFrom = freeFrom;
     if (Number.isFinite(fee)) RULES.fee = fee;
@@ -89,11 +89,12 @@
   const cupOpts = (c) => { const d = menu.get(c.id); return [d.sizes[c.size] && d.sizes[c.size].label, c.milk && t(MILKS[c.milk] || c.milk), c.iced && t('jeges'), ...Object.keys(EXTRAS).filter((k) => c[k] && offers(d, k)).map((k) => t(EXTRAS[k]))].filter(Boolean); };
   const cupItem = (c) => ({ product_id: c.id, who: c.who.trim(), milk: c.milk, size: c.size, iced: c.iced, decaf: c.decaf, cream: c.cream, note: c.note.trim() });
   const cupLine = (c) => [ft(cupPrice(c)), ...cupOpts(c), c.note.trim() && `„${c.note.trim()}”`].filter(Boolean);
-  // milk and decaf as pills right on the cup in the basket (the sheet keeps size, temperature, cream and the note)
+  // milk, decaf and cream as pills right on the cup: guests tapped the drink again to add cream and got a second cup
   const cupPills = (c, d) => {
     const milk = d.milks.length ? [['', 'Tehéntej'], ...d.milks.map((m) => [m, MILKS[m] || m])].map(([v, l]) => `<label class="dl-pill dl-pill--sm"><input type="radio" name="m-${c.uid}" data-k="milk" value="${esc(v)}"${c.milk === v ? ' checked' : ''}><span>${esc(t(l))}</span></label>`).join('') : '';
     const decaf = offers(d, 'decaf') ? `<label class="dl-pill dl-pill--sm dl-pill--toggle"><input type="checkbox" data-k="decaf"${c.decaf ? ' checked' : ''}><span>${t('Koffeinmentes')}</span></label>` : '';
-    return milk || decaf ? `<div class="dl-cup__pills" role="group" aria-label="${esc(d.name)}">${milk}${decaf}</div>` : '';
+    const cream = offers(d, 'cream') ? `<label class="dl-pill dl-pill--sm dl-pill--toggle"><input type="checkbox" data-k="cream"${c.cream ? ' checked' : ''}><span>${t('Tejszínhabbal')}</span></label>` : '';
+    return milk || decaf || cream ? `<div class="dl-cup__pills" role="group" aria-label="${esc(d.name)}">${milk}${decaf}${cream}</div>` : '';
   };
   const readOpt = (c, el) => { const k = el.dataset.k; c[k] = k === 'size' ? Number(el.value) : k === 'iced' ? el.value === 'true' : el.type === 'checkbox' ? el.checked : el.value; };
   const sliders = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>';
@@ -602,7 +603,7 @@
       sum.innerHTML =
         (n ? row(t('Italok'), ft(sub)) : '') +
         (pick ? row(t('Elvitel'), t('a pultnál, díjmentes'))
-          : row(t('Kiszállítás'), n ? (fee ? `${ft(fee)}<small>${t('{n} italtól ingyenes', { n: RULES.freeFrom })}</small>` : t('ingyenes')) : `<span class="is-empty">${t('{n} italtól ingyenes, alatta {fee}', { n: RULES.freeFrom, fee: ft(RULES.fee) })}</span>`) +
+          : row(t('Kiszállítás'), n ? (fee ? `${ft(fee)}<small>${t('{n} italtól ingyenes', { n: RULES.freeFrom })}</small>` : t('ingyenes')) : `<span class="is-empty">${t('{fee}, {n} italtól ingyenes', { n: RULES.freeFrom, fee: ft(RULES.fee) })}</span>`) +
             `<div class="dl-sum__prog">${progress(n)}</div>`) +
         row(t('Időpont'), slotText() || `<span class="is-empty">${t('Még nincs kiválasztva')}</span>`) +
         row(t('Fizetendő'), ft(sub + fee), 'dl-sum__total');
