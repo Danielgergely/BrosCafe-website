@@ -31,7 +31,7 @@ export async function buildPkpass(app: App, member: Doc, lang?: string | null): 
   await ensureIdentity(app, member);
   return apple.buildPkpass(
     app,
-    { ...publicView(app, member), name: member.name },
+    { ...publicView(app, member), name: member.name, plant: member.plant }, // plant: the v2 strip's variant
     settings(app.env).cafe,
     await readAppSettings(app),
     member.wallet_serial,

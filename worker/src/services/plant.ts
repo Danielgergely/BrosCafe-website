@@ -21,6 +21,9 @@ export function stageOf(growth: number): number {
 /** Growth counts every coffee since joining, minus what earlier deaths took away. */
 const growthOf = (doc: Doc) => Math.max(0, (doc.total_coffees || 0) - (doc.plant?.lost || 0));
 
+/** The stage the Wallet card draws (no thirst: the card only changes when a coffee is served); null = plant hidden. */
+export const cardStage = (doc: Doc): number | null => (doc.plant?.on === false ? null : stageOf(growthOf(doc)));
+
 const cafeDate = (app: App, at: Date) => localParts(at, settings(app.env).cafe_tz).date;
 
 /** When the plant was last watered: stored on every coffee; older members get it from their history once. */

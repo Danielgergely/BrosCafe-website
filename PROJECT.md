@@ -55,6 +55,13 @@ the design test with the client (variants/). Bros Cafe is Daniel's own company, 
 - 2026-11-14: variants renamed A–D (Daniel); HU/EN switch on every page of B, C, D (shared bros-lang setting with the app); portal question and a note updated, no email
 
 ## Decisions
+- 2026-11-25 (Daniel): Wallet card redesign **"C softer"** (deep olive #4B5137 evening glass, simple big-leaf coffee
+  plant in a glass dome, stamps as glass beads; diamond keeps its own dark card). Google keeps the approved class
+  (no per-object background exists); its hero fades from olive. Build in December, **not** before the switch on
+  28 Nov. Mock-ups, notes and scripts: `docs/wallet-redesign/`. Build must: render plant art only for cards ≤12
+  stamps (9 stages + "plant hidden", ~18 200 files under `wallet-art/v2/`, upload before the code ships), change
+  `TIER_PALETTE` in `apple.ts`, push a pass update when a member hides/shows the plant, and decide whether the
+  account page (`site/plant.js`) gets the new plant too.
 - 2026-11-16 (client, via Daniel): **D Mozi**, with changes. Words, brother 1: "Nagyon különleges mindegyik de nekem talán az D
   tetszik a legjobban, tetszik hogy kép van a háttérben meg az is ami a legalján van hogy ki lehet választani hogy játszani
   akarsz vagy megnézni mit tudsz vásárolni, viszont így színbe nem annyira illik oda. Meg lehet egy-két helyen más képeket

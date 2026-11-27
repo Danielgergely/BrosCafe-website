@@ -152,6 +152,17 @@ const TIER_PALETTE: Record<string, { bg: number[]; fg: number[]; label: number[]
   gold: { bg: OLIVE, fg: [242, 202, 108], label: [206, 214, 188] },
   diamond: { bg: [22, 25, 32], fg: [176, 212, 238], label: [140, 160, 182] },
 };
+// v2 art ("C softer", artwork.ts) is drawn on a deeper olive; the pass around it must match. Diamond is unchanged.
+const SOFTER = [75, 81, 55];
+const TIER_PALETTE_V2: Record<string, { bg: number[]; fg: number[]; label: number[] }> = {
+  base: { bg: SOFTER, fg: [245, 240, 230], label: [200, 200, 172] },
+  bronze: { bg: SOFTER, fg: [226, 162, 108], label: [200, 200, 172] },
+  silver: { bg: SOFTER, fg: [214, 222, 232], label: [200, 200, 172] },
+  gold: { bg: SOFTER, fg: [242, 202, 108], label: [200, 200, 172] },
+  diamond: TIER_PALETTE.diamond,
+};
+/** The card length the artwork draws: always-free members get no stamp row. */
+const artRequired = (member: Doc) => (get(member, 'always_free') ? 0 : get(member, 'stamps_required', 0));
 
 type Strings = { [k: string]: any; tier_names: Record<string, string> };
 
@@ -227,7 +238,8 @@ function buildPassDict(
   const stamps = get(member, 'stamps', 0);
   const reward = get(member, 'reward_ready', false);
   const tier = get(member, 'tier', 'base');
-  const palette = TIER_PALETTE[tier] ?? TIER_PALETTE.base;
+  const palettes = artwork.variantOf(member, artRequired(member)) ? TIER_PALETTE_V2 : TIER_PALETTE;
+  const palette = palettes[tier] ?? palettes.base;
   const tierName: string = get(L.tier_names, tier, L.club);
   const since = pyStr(get(member, 'created_at', '')).slice(0, 4) || '';
   // "ARANY TAG · 2026 óta". The base tier is already the word for member, so it does not get "TAG" appended to it.
@@ -312,7 +324,7 @@ const b64bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
 const asset = (name: string) => (PASS_ASSETS[name] === undefined ? undefined : b64bytes(PASS_ASSETS[name]));
 
 /** The images that go into the .pkpass. Strips are pre-rendered (see artwork.ts). */
-async function collectAssets(app: App, tier = 'base', stamps = 0, requiredStamps = 0) {
+async function collectAssets(app: App, tier = 'base', stamps = 0, requiredStamps = 0, variant: string | null = null) {
   const files: Record<string, Uint8Array> = {};
   for (const name of ['icon.png', 'icon@2x.png', 'icon@3x.png']) {
     const data = asset(name);
@@ -322,7 +334,7 @@ async function collectAssets(app: App, tier = 'base', stamps = 0, requiredStamps
     const data = asset(`logo-${tier}${suffix}.png`) ?? asset(`logo-base${suffix}.png`);
     if (data) files[`logo${suffix}.png`] = data;
   }
-  const strips = await Promise.all([1, 2, 3].map((scale) => artwork.strip(app, tier, stamps, requiredStamps, scale)));
+  const strips = await Promise.all([1, 2, 3].map((scale) => artwork.strip(app, tier, stamps, requiredStamps, scale, variant)));
   files['strip.png'] = strips[0];
   files['strip@2x.png'] = strips[1];
   files['strip@3x.png'] = strips[2];
@@ -355,11 +367,9 @@ export async function buildPkpass(
     pyDumps(buildPassDict(app.env, member, cafe, settings, serial, authToken, barcodeMsg, webServiceUrl, lang)),
   );
   const files: Record<string, Uint8Array> = { 'pass.json': passJson };
+  const required = artRequired(member);
   Object.assign(files, await collectAssets(
-    app,
-    get(member, 'tier', 'base'),
-    get(member, 'stamps', 0),
-    get(member, 'always_free') ? 0 : get(member, 'stamps_required', 0),
+    app, get(member, 'tier', 'base'), get(member, 'stamps', 0), required, artwork.variantOf(member, required),
   ));
   return pack(app.env, files);
 }

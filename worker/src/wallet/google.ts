@@ -5,6 +5,7 @@ import type { App } from '../http';
 import type { Doc } from '../db';
 import type { Env } from '../env';
 import { fmt, get } from './apple';
+import * as artwork from './artwork';
 import { pyStr } from '../util';
 
 const API_BASE = 'https://walletobjects.googleapis.com/walletobjects/v1';
@@ -177,10 +178,11 @@ function buildClass(env: Env, cafe: Doc, lang = 'en'): Doc {
 }
 
 /** Where Google fetches the member's banner. Absolute, because Google's servers request it. */
-function heroUri(env: Env, tier: string, stamps: number, required: number) {
+function heroUri(env: Env, tier: string, stamps: number, required: number, variant: string | null) {
   const base = String(env.FRONTEND_URL ?? '').replace(/\/+$/, '');
   if (!base) return '';
-  return `${base}/api/wallet/hero/${tier}/${pyStr(stamps)}-${pyStr(required)}.png`;
+  const v = variant ? `v2/${tier}/${variant}` : tier;
+  return `${base}/api/wallet/hero/${v}/${pyStr(stamps)}-${pyStr(required)}.png`;
 }
 
 function buildObject(env: Env, member: Doc, cafe: Doc, barcodeValue: string, cardUrl: string, lang = 'en'): Doc {
@@ -223,7 +225,9 @@ function buildObject(env: Env, member: Doc, cafe: Doc, barcodeValue: string, car
     linksModuleData: { uris: [{ uri: cardUrl, description: text.card_link, id: 'card' }] },
   };
   // The banner is the only surface Google gives us to design: the tier band and the stamp row.
-  const banner = get(member, 'always_free') ? heroUri(env, tier, 0, 0) : heroUri(env, tier, get(member, 'stamps', 0), required);
+  const artReq = get(member, 'always_free') ? 0 : required;
+  const variant = artwork.variantOf(member, artReq);
+  const banner = get(member, 'always_free') ? heroUri(env, tier, 0, 0, variant) : heroUri(env, tier, get(member, 'stamps', 0), required, variant);
   if (banner) {
     obj.heroImage = {
       sourceUri: { uri: banner },

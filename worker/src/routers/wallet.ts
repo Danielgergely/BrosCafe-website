@@ -66,6 +66,20 @@ export function register(api: Router) {
     });
   });
 
+  /** v2 banner ("C softer"): same, plus the plant variant (p0..p8, off). Cards up to 12 stamps. */
+  api.get('/wallet/hero/v2/{tier}/{variant}/{stamps}-{required}.png', async (c) => {
+    const { tier, variant } = c.params;
+    const stamps = intParam(c.params.stamps, 'path', 'stamps');
+    const required = intParam(c.params.required, 'path', 'required');
+    if (!(artwork.TIERS as readonly string[]).includes(tier) || !artwork.V2_VARIANTS.includes(variant)
+      || !(stamps >= 0 && stamps <= 50 && required >= 0 && required <= artwork.V2_MAX_REQUIRED)) {
+      throw new HttpError(404, 'Not found');
+    }
+    return new Response(await artwork.hero(c, tier, stamps, required, variant), {
+      headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=31536000, immutable' },
+    });
+  });
+
   api.get('/members/{code}/wallet/apple', async (c) => {
     const code = c.params.code;
     const doc = await c.db.members.findOne({ code });

@@ -140,6 +140,11 @@ export default {
       return Response.redirect(`${env.REDIRECT_TO}${u.pathname}${u.search}`, 302);
     }
     const url = new URL(req.url);
+    // www and new.broscafe.hu forward to FRONTEND_URL's host (308 keeps POSTs); a no-op until switch night
+    const home = new URL(env.FRONTEND_URL);
+    if (url.hostname !== home.hostname && url.hostname.endsWith('broscafe.hu')) {
+      return Response.redirect(`${home.origin}${url.pathname}${url.search}`, 308);
+    }
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return handleApi(req, env, exec, url);
     return handleAssets(req, env, url);
   },

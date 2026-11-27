@@ -8,6 +8,7 @@ import * as emailService from '../services/email';
 import * as members from '../services/members';
 import * as myOrders from '../services/my_orders';
 import * as plant from '../services/plant';
+import * as wallet from '../services/wallet';
 import { isoAt, nowIso, parseIso, tokenUrlsafe } from '../util';
 
 /** Resolve a referral code, ignoring anything that isn't a real other member. */
@@ -108,8 +109,11 @@ export function register(api: Router) {
     const member = await getCurrentCustomer(c);
     const b = (await c.json()) ?? {};
     if (typeof b.on !== 'boolean') throw new HttpError(422, [{ loc: ['body', 'on'], msg: 'Input should be a valid boolean', type: 'bool_type' }]);
+    const was = member.plant?.on !== false;
     member.plant = { ...(member.plant || {}), on: b.on };
     await c.db.members.updateOne({ code: member.code }, { $set: { plant: member.plant } });
+    // the Wallet card draws the plant too, so it gets the change (best-effort, like a scan)
+    if (was !== b.on) await wallet.notifyUpdate(c, member.code).catch((e) => console.warn('wallet update failed', e));
     return plant.view(c, member);
   });
 
