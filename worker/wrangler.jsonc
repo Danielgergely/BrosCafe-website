@@ -32,7 +32,7 @@
     "WELCOME_STAMPS": "5",
     "CUSTOMER_TOKEN_DAYS": "365",
     "SEED_ON_STARTUP": "true",
-    // Off again 27 Nov 2026 (Daniel): Stripe works, Számlázz.hu can't issue invoices yet (plan / e-számla / NAV)
+    // Off 27 Nov 2026: Stripe works; Számlázz.hu refuses e-invoices (error 54, #free plan) even with NAV connected
     "BOOKINGS_OPEN": "false",
     "DELIVERY_RADIUS_M": "700", // shown on the page; the zone itself is whole street blocks (zone_area.ts, scripts/build_zone_map.py)
     "CAFE_TIMEZONE": "Europe/Budapest",
