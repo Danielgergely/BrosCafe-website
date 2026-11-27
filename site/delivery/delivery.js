@@ -365,6 +365,8 @@
 
     const form = $('#dl-form'), F = (n) => form.elements[n], setErr = errors(form);
     window.BROS_TERMS?.bind(form, 'dl', { linkOnly: true });
+    // signed in: name and e-mail from their card, unless already typed
+    if (guestToken()) B.shell.customer.me().then((m) => { if (!m) return; if (!F('name').value) F('name').value = m.name || ''; if (!F('email').value) F('email').value = m.email || ''; }).catch(() => {});
     const menuEl = $('#dl-menu'), catsEl = $('#dl-cats'), cupsEl = $('#dl-cups'), daysEl = $('#dl-days'), slotsEl = $('#dl-slots'), sum = $('#dl-sum'), result = $('#dl-result'), ret = $('#dl-return'), payBtn = $('#dl-pay');
     let bag = null, cups = [], cat = CONFIG.cats[0], data = null, day = null, slot = null, capShown = false, sending = false, liveTimer = null; // slot: a slot id or 'rush'
     const kind = () => (pickup() ? 'company' : F('pay').value || 'company'); // pickup has no "who pays" choice
