@@ -7,20 +7,64 @@
   BA.tab('members', {
     icon: '🧑',
     async render(root) {
-      let members = null;
-      const load = async () => { try { members = await BA.api('/admin/members'); } catch (e) { members = members || []; BA.fail(e); } draw(); };
-      const draw = () => {
-        const heads = [T('admin.name'), T('admin.email'), T('admin.table.progress'), T('admin.stats.coffees'), T('admin.table.rewards'), T('admin.freeCoffees'), T('admin.tier')];
-        root.innerHTML = `<div class="ad-panel">${card(`${T('admin.membersTitle')} (${members.length})`, `<div class="ad-tw"><table class="ad-t" data-testid="members-table"><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join('')}<th></th></tr></thead><tbody>
-          ${members.map((m) => `<tr data-testid="member-row-${esc(m.code)}"><td><b>${esc(m.name)}</b></td><td class="ad-muted">${esc(m.email)}</td>
-            <td>${m.reward_ready ? BA.badge(T('admin.rewardReady'), 'ad-badge--ok') : `<span class="ad-num">${esc(m.stamps)} / ${esc(m.stamps_required)}</span>`}</td>
-            <td class="ad-num">${esc(m.total_coffees)}</td><td class="ad-num">${esc(m.rewards_redeemed)}</td>
-            <td><div class="ad-row" style="gap:2px;flex-wrap:nowrap"><button type="button" class="ad-ib" data-free="-1" data-code="${esc(m.code)}" ${m.free_coffees ? '' : 'disabled'} aria-label="${esc(T('admin.freeRemove'))}">−</button><b class="ad-num ${m.free_coffees ? 'ad-pos' : 'ad-muted'}" style="min-width:18px;text-align:center" data-testid="free-${esc(m.code)}">${esc(m.free_coffees ?? 0)}</b><button type="button" class="ad-ib" data-free="1" data-code="${esc(m.code)}" aria-label="${esc(T('admin.freeGrant'))}">+</button></div></td>
-            <td><select class="ad-sel" data-tier="${esc(m.code)}" aria-label="${esc(T('admin.tier'))}"><option value="">${esc(T('admin.tierAuto', { tier: T(`loyalty.tiers.${m.tier}`) }))}</option>${TIERS.map((t) => `<option value="${t}"${m.tier_granted && m.tier === t ? ' selected' : ''}>${esc(T(`loyalty.tiers.${t}`))}</option>`).join('')}</select></td>
-            <td class="r"><button type="button" class="ad-ib ad-ib--danger" data-erase="${esc(m.code)}" aria-label="${esc(T('admin.erase'))}" title="${esc(T('admin.eraseHint'))}">${BA.ico('trash')}</button></td></tr>`).join('')}</tbody></table></div>
-          <p class="ad-small">${esc(T('admin.eraseNote'))}</p>`)}</div>`;
+      let members = null; let q = ''; let sort = 'newest'; let open = null; // open = { code, paint } of the member sheet
+      const SORTS = {
+        newest: (a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')),
+        byName: (a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'hu'),
+        byCoffees: (a, b) => (b.total_coffees || 0) - (a.total_coffees || 0),
+      };
+      const load = async () => {
+        try { members = await BA.api('/admin/members'); } catch (e) { members = members || []; BA.fail(e); }
+        members.forEach((m) => { m.key = BA.fold(`${m.name} ${m.email} ${m.code}`); });
+        drawList(); if (open) open.paint();
       };
       const find = (code) => members.find((m) => m.code === code);
+      const stampsCell = (m) => (m.reward_ready ? BA.badge(T('admin.rewardReady'), 'ad-badge--ok') : `<span class="ad-num">${esc(m.stamps)} / ${esc(m.stamps_required)}</span>`);
+      const tierName = (m) => T(`loyalty.tiers.${m.tier}`);
+
+      const drawList = () => {
+        const words = BA.fold(q).split(/\s+/).filter(Boolean);
+        const list = members.filter((m) => words.every((w) => m.key.includes(w))).sort(SORTS[sort]);
+        root.querySelector('[data-count]').textContent = `${T('admin.membersTitle')} (${words.length ? `${list.length} / ` : ''}${members.length})`;
+        root.querySelector('[data-list]').innerHTML = list.length ? `<ul class="ad-rows" data-testid="members-table">${list.map((m) => `<li><button type="button" class="ad-li ad-mem" data-member="${esc(m.code)}" data-testid="member-row-${esc(m.code)}">
+            <span class="ad-li__main"><b>${esc(m.name)}</b><small>${esc(m.email)}</small></span>
+            <span class="ad-mem__x ad-num ad-muted">${esc(T('x.coffeesN', { n: m.total_coffees ?? 0 }))}</span>
+            <span class="ad-mem__x ad-num ad-muted">${esc(m.created_at ? BA.shortDay(m.created_at, { year: 'numeric', month: 'short', day: 'numeric' }) : '')}</span>
+            <span class="ad-mem__st">${stampsCell(m)}<small>${m.free_coffees ? `<b class="ad-pos">${esc(T('x.freeN', { n: m.free_coffees }))}</b> · ` : ''}<span class="${m.tier === 'base' ? '' : 'ad-pos'}">${esc(tierName(m))}</span></small></span>
+            <span class="ad-li__go">${BA.ico('go')}</span></button></li>`).join('')}</ul>` : `<p class="ad-muted">${esc(T('x.search.none'))}</p>`;
+      };
+
+      // the member sheet: everything the old table row could do (free coffees, tier, erase)
+      const openMember = (code) => {
+        const first = find(code); if (!first) return;
+        const dlg = BA.dialog({ title: first.name, html: '<div class="ad-form" data-testid="member-dialog"></div>' });
+        const body = dlg.querySelector('.ad-form');
+        const paint = () => {
+          const m = find(code); if (!m) { dlg.close(); return; }
+          body.innerHTML = `<dl class="ad-facts"><div><dt>${esc(T('admin.email'))}</dt><dd>${esc(m.email)}</dd></div>
+              <div><dt>${esc(T('x.cardCode'))}</dt><dd class="ad-mono">${esc(m.code)}</dd></div>
+              <div><dt>${esc(T('x.joined'))}</dt><dd>${esc(m.created_at ? BA.shortDay(m.created_at, { year: 'numeric', month: 'long', day: 'numeric' }) : '–')}</dd></div></dl>
+            ${tiles([tile(m.reward_ready ? T('admin.rewardReady') : `${m.stamps} / ${m.stamps_required}`, T('admin.table.progress'), { cls: m.reward_ready ? 'ad-tile--sm' : '' }), tile(BA.num(m.total_coffees ?? 0), T('admin.stats.coffees')), tile(BA.num(m.rewards_redeemed ?? 0), T('admin.table.rewards'))], 3)}
+            <div class="ad-f"><span>${esc(T('admin.freeGrant'))}</span><div class="ad-step"><button type="button" class="ad-btn ad-btn--ghost" data-free="-1" ${m.free_coffees ? '' : 'disabled'} aria-label="${esc(T('admin.freeRemove'))}">−</button><b class="ad-num ${m.free_coffees ? 'ad-pos' : 'ad-muted'}" data-testid="free-${esc(m.code)}">${esc(m.free_coffees ?? 0)}</b><button type="button" class="ad-btn ad-btn--ghost" data-free="1" aria-label="${esc(T('admin.freeGrant'))}">+</button></div></div>
+            <label class="ad-f"><span>${esc(T('admin.tier'))}</span><select data-tier><option value="">${esc(T('admin.tierAuto', { tier: tierName(m) }))}</option>${TIERS.map((t) => `<option value="${t}"${m.tier_granted && m.tier === t ? ' selected' : ''}>${esc(T(`loyalty.tiers.${t}`))}</option>`).join('')}</select></label>
+            <div class="ad-cut"><button type="button" class="ad-btn ad-btn--ghost ad-btn--warn" data-erase data-testid="erase-${esc(m.code)}">${BA.ico('trash')} ${esc(T('admin.erase'))}</button><p class="ad-small">${esc(T('admin.eraseNote'))}</p></div>`;
+        };
+        open = { code, paint }; paint();
+        dlg.addEventListener('close', () => { if (open && open.code === code) open = null; });
+        body.addEventListener('click', async (e) => {
+          const b = e.target.closest('button'); if (!b) return;
+          const m = find(code);
+          if (b.dataset.free) {
+            b.disabled = true;
+            try { await BA.api(`/admin/members/${m.code}/free-coffees`, { method: 'PUT', body: { delta: Number(b.dataset.free) } }); BA.toast(T('admin.freeSaved', { name: m.name })); await load(); } catch (err) { BA.fail(err); b.disabled = false; }
+          } else if (b.dataset.erase != null) erase(m);
+        });
+        body.addEventListener('change', async (e) => {
+          const s = e.target.closest('[data-tier]'); if (!s) return;
+          const m = find(code);
+          try { await BA.api(`/admin/members/${m.code}/tier`, { method: 'PUT', body: { tier: s.value || null } }); BA.toast(T('admin.tierSaved', { name: m.name })); await load(); } catch (err) { BA.fail(err); }
+        });
+      };
 
       const erase = (m) => {
         BA.dialog({
@@ -37,7 +81,7 @@
               try {
                 const d = await BA.api(`/admin/members/${m.code}`, { method: 'DELETE' });
                 const gone = Object.values((d && d.removed) || {}).reduce((a, b) => a + b, 0);
-                dlg.close(); BA.toast(T('admin.erased', { name: m.name, n: gone })); await load();
+                dlg.close(); BA.toast(T('admin.erased', { name: m.name, n: gone })); await load(); // the member sheet closes itself: the member is gone
               } catch (err) { BA.fail(err); go.disabled = false; }
             });
             inp.focus();
@@ -45,19 +89,16 @@
         });
       };
 
-      root.onclick = async (e) => {
-        const b = e.target.closest('button'); if (!b) return;
-        if (b.dataset.free) {
-          const m = find(b.dataset.code);
-          try { await BA.api(`/admin/members/${m.code}/free-coffees`, { method: 'PUT', body: { delta: Number(b.dataset.free) } }); BA.toast(T('admin.freeSaved', { name: m.name })); await load(); } catch (err) { BA.fail(err); }
-        } else if (b.dataset.erase) erase(find(b.dataset.erase));
+      root.innerHTML = `<div class="ad-panel">${card('', `<h3 class="ad-card__t" data-count>${esc(T('admin.membersTitle'))}</h3>
+        <div class="ad-find">${BA.searchBox(T('x.search.members'), 'members-search')}
+          <div class="ad-seg" role="group" aria-label="${esc(T('x.search.sort'))}">${Object.keys(SORTS).map((s) => `<button type="button" data-sort="${s}" aria-pressed="${s === sort}">${esc(T(`x.search.${s}`))}</button>`).join('')}</div></div>
+        <div data-list>${BA.loading()}</div>`)}</div>`;
+      root.querySelector('[data-search]').addEventListener('input', (e) => { q = e.target.value; if (members) drawList(); });
+      root.onclick = (e) => {
+        const s = e.target.closest('[data-sort]');
+        if (s) { sort = s.dataset.sort; root.querySelectorAll('[data-sort]').forEach((x) => x.setAttribute('aria-pressed', String(x === s))); if (members) drawList(); return; }
+        const r = e.target.closest('[data-member]'); if (r) openMember(r.dataset.member);
       };
-      root.onchange = async (e) => {
-        const s = e.target.closest('[data-tier]'); if (!s) return;
-        const m = find(s.dataset.tier);
-        try { await BA.api(`/admin/members/${m.code}/tier`, { method: 'PUT', body: { tier: s.value || null } }); BA.toast(T('admin.tierSaved', { name: m.name })); await load(); } catch (err) { BA.fail(err); }
-      };
-      root.innerHTML = BA.loading();
       await load();
     },
   });

@@ -16,7 +16,6 @@
     daysAhead: 5,           // how many delivery days the picker offers
     rushOffMin: 45,         // rush switches itself off after this many minutes (server-side)
     cats: ['coffee', 'specialty', 'tea', 'smoothie', 'bottled'], // every drink category
-    stampSpecials: ['pistachio-latte', 'caramel-latte', 'pumpkin-spice-latte', 'espresso-tonic'], // + every 'coffee': COFFEE_SPECIALS in worker/src/services/drinks.ts
     milkExtra: 0,           // Ft for plant milk; not in the catalogue yet
     areas: ['Váci út', 'Lehel utca, Lehel tér', 'Duna-parti irodák'],
   };
@@ -911,7 +910,7 @@
         cup = F('drink').value && menu.has(F('drink').value) ? newCup(F('drink').value) : null; setErr('drink', '');
         const d = cup && menu.get(cup.id);
         showCup(); opts.hidden = !d; price();
-        $('#dl-stamp').textContent = d && d.cat !== 'coffee' && !CONFIG.stampSpecials.includes(d.id) ? t('Ezért az italért nem jár pecsét.') : t('Ha megadod, a kávéd pecsétet ér a kártyádon.');
+        $('#dl-stamp').textContent = d && d.earns_stamp === false ? t('Ezért az italért nem jár pecsét.') : t('Ha megadod, a kávéd pecsétet ér a kártyádon.');
       };
       F('drink').addEventListener('change', drink);
       const inv = () => F('inv_want').checked, INV = ['inv_name', 'tax_number', 'zip', 'city', 'inv_street'];

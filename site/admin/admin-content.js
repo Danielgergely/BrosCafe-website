@@ -74,7 +74,7 @@
     const draw = () => {
       const imgs = f.images || [];
       host.innerHTML = `<span class="ad-lab">${esc(T('content.gallery'))}</span>
-        <div style="display:grid;gap:8px">${imgs.map((u, i) => `<div class="ad-gal">${pic(u, 'ad-gal__img', f)}<div><b class="ad-eyebrow">${i === 0 ? esc(T('content.mainPhoto')) : `${i + 1}.`}</b><p title="${esc(u)}">${esc(u)}</p></div>
+        <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px">${imgs.map((u, i) => `<div class="ad-gal">${pic(u, 'ad-gal__img', f)}<div><b class="ad-eyebrow">${i === 0 ? esc(T('content.mainPhoto')) : `${i + 1}.`}</b><p title="${esc(u)}">${esc(u)}</p></div>
           <button type="button" class="ad-ib" data-mv="${i}" data-d="-1" ${i === 0 ? 'disabled' : ''} aria-label="${esc(T('content.moveUp'))}" title="${esc(T('content.moveUp'))}">↑</button>
           <button type="button" class="ad-ib" data-mv="${i}" data-d="1" ${i === imgs.length - 1 ? 'disabled' : ''} aria-label="${esc(T('content.moveDown'))}" title="${esc(T('content.moveDown'))}">↓</button>
           <button type="button" class="ad-ib ad-ib--danger" data-rm="${i}" aria-label="${esc(T('content.clear'))}" title="${esc(T('content.clear'))}">${BA.ico('trash')}</button></div>`).join('')}
@@ -155,7 +155,8 @@
     <button type="button" class="ad-ib" data-edit="${esc(id)}" aria-label="${esc(T('content.edit'))}" title="${esc(T('content.edit'))}">${BA.ico('edit')}</button>
     <button type="button" class="ad-ib" data-toggle="${esc(id)}" aria-label="${esc(T(it.active === false ? 'content.show' : 'content.hide'))}" title="${esc(T(it.active === false ? 'content.show' : 'content.hide'))}">${BA.ico(it.active === false ? 'show' : 'hide')}</button>
     ${it.edited_at ? `<button type="button" class="ad-ib" data-revert="${esc(id)}" aria-label="${esc(T('content.revert'))}" title="${esc(T('content.revert'))}">${BA.ico('revert')}</button>` : ''}</div>`;
-  const slug = (v) => v.toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  // "Nutellás kávé" -> "nutellas-kave": accents dropped, anything else one dash
+  const slug = (v) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '');
 
   // ---------- products ----------
   const BLANK_PRODUCT = () => ({ id: '', cat: 'coffee', order: 99, price_huf: 0, name: { en: '', hu: '' }, desc: { en: '', hu: '' }, images: [], allergens: [], milks: [], active: true, stock_photos: false });
@@ -169,15 +170,37 @@
     icon: '☕',
     async render(root) {
       let products = null;
-      const load = async () => { try { products = await BA.api('/admin/products'); } catch (e) { products = products || []; BA.fail(e); } draw(); };
+      const load = async () => {
+        try { products = await BA.api('/admin/products'); } catch (e) { products = products || []; BA.fail(e); }
+        products.forEach((p) => { Object.defineProperty(p, 'key', { value: BA.fold(`${(p.name && p.name.hu) || ''} ${(p.name && p.name.en) || ''} ${p.id}`), enumerable: false, configurable: true }); }); // not enumerable: products are posted back whole
+        draw();
+      };
       const catLabel = (c) => { const k = `product.cats.${c}`, v = T(k); return v === k ? c : v; }; // old archived items have retired categories
 
+      let q = ''; let filter = 'all'; const shut = new Set(); // shut: categories folded by hand
+      const FILTERS = { all: () => true, onMenu: (p) => p.active !== false, archived: (p) => p.active === false };
+      const row = (p) => `<li class="ad-li ad-prod${p.active === false ? ' is-off' : ''}" data-testid="product-row-${esc(p.id)}">
+          <button type="button" class="ad-prod__open" data-edit="${esc(p.id)}" aria-label="${esc(`${T('content.edit')}: ${BA.pick(p.name)}`)}">
+            ${p.images && p.images[0] ? pic(p.images[0], 'ad-thumb', p, ' loading="lazy"') : '<span class="ad-thumb"></span>'}
+            <span class="ad-li__main"><b>${esc(BA.pick(p.name))}</b><small><span class="ad-num">${esc(BA.ft(p.price_huf))}</span>${p.earns_stamp ? `<span class="ad-badge" title="${esc(T('x.stampNote'))}">${esc(T('x.stamp'))}</span>` : ''}${editedBadge(p)}${archivedBadge(p)}</small></span></button>
+          ${actions(p, p.id)}</li>`;
       const draw = () => {
-        root.innerHTML = `<div class="ad-panel"><div class="ad-row ad-row--between"><p class="ad-hint">${esc(T('content.productsHint'))}</p><button type="button" class="ad-btn" data-add data-testid="add-product-btn">＋ ${esc(T('content.addProduct'))}</button></div>
-          ${card('', `<div class="ad-tw"><table class="ad-t"><thead><tr><th>${esc(T('content.photo'))}</th><th>${esc(T('content.name'))}</th><th>${esc(T('content.category'))}</th><th class="r">${esc(T('content.price'))}</th><th class="r">${esc(T('content.order'))}</th><th></th></tr></thead><tbody>
-          ${products.map((p) => `<tr class="${p.active === false ? 'is-off' : ''}" data-testid="product-row-${esc(p.id)}"><td>${p.images && p.images[0] ? `${pic(p.images[0], 'ad-thumb', p, ' loading="lazy"')}` : '<span class="ad-thumb"></span>'}</td>
-            <td><b>${esc(BA.pick(p.name))}</b>${editedBadge(p)}${archivedBadge(p)}</td><td class="ad-muted">${esc(catLabel(p.cat))}</td><td class="r ad-num">${esc(BA.ft(p.price_huf))}</td><td class="r ad-num ad-muted">${esc(p.order)}</td><td>${actions(p, p.id)}</td></tr>`).join('')}</tbody></table></div>`)}</div>`;
+        const words = BA.fold(q).split(/\s+/).filter(Boolean);
+        const list = products.filter((p) => FILTERS[filter](p) && words.every((w) => p.key.includes(w)));
+        const cats = [...CATS, ...new Set(products.map((p) => p.cat).filter((c) => !CATS.includes(c)))];
+        const groups = cats.map((c) => [c, list.filter((p) => p.cat === c)]).filter(([, l]) => l.length);
+        root.querySelector('[data-list]').innerHTML = groups.length ? groups.map(([c, l]) => `<details class="ad-card ad-group" data-cat="${esc(c)}"${words.length || !shut.has(c) ? ' open' : ''}>
+          <summary><span class="ad-group__t">${esc(catLabel(c))}</span><span class="ad-num ad-muted">${l.length}</span>${BA.ico('go')}</summary>
+          <ul class="ad-rows ad-rows--2">${l.map(row).join('')}</ul></details>`).join('') : `<p class="ad-muted">${esc(T('x.search.none'))}</p>`;
       };
+      root.innerHTML = `<div class="ad-panel"><p class="ad-hint">${esc(T('content.productsHint'))}</p>
+        <div class="ad-find">${BA.searchBox(T('x.search.products'), 'products-search')}
+          <button type="button" class="ad-btn" data-add data-testid="add-product-btn">＋ ${esc(T('content.addProduct'))}</button>
+          <div class="ad-seg" role="group" aria-label="${esc(T('x.search.filter'))}">${Object.keys(FILTERS).map((k) => `<button type="button" data-filter="${k}" aria-pressed="${k === filter}">${esc(T(`x.search.${k}`))}</button>`).join('')}</div></div>
+        <div class="ad-panel" data-list>${BA.loading()}</div></div>`;
+      root.querySelector('[data-search]').addEventListener('input', (e) => { q = e.target.value; if (products) draw(); });
+      // toggle does not bubble: remember what was folded so a save does not reopen it
+      root.addEventListener('toggle', (e) => { const c = e.target.dataset && e.target.dataset.cat; if (!c || BA.fold(q)) return; if (e.target.open) shut.delete(c); else shut.add(c); }, true);
 
       const setActive = async (p, active) => {
         try { if (active) await BA.api('/admin/products', { method: 'POST', body: { ...p, active: true } }); else await BA.api(`/admin/products/${p.id}`, { method: 'DELETE' }); await load(); } catch (e) { BA.fail(e); }
@@ -207,6 +230,7 @@
             <div class="ad-f" data-flavour></div>
             ${listField('behind', T('content.behind'), T('content.behindHint'))}
             ${multi('milks', T('content.milks'), T('content.milksHint'), MILKS.map((m) => ({ id: m, label: mapMilk[m] || m })))}
+            <label class="ad-check"><input type="checkbox" data-path="stamp"><span>${esc(T('content.earnsStamp'))}<br><small class="ad-small">${esc(T('content.earnsStampHint'))}</small></span></label>
             <div class="ad-cols2"><label class="ad-f"><span>${esc(T('content.order'))}</span><input type="number" min="1" data-path="order"></label>
               <label class="ad-check" style="align-self:end;min-height:48px"><input type="checkbox" data-path="active" data-invert="" checked><span>${esc(T('content.showOnMenu'))}</span></label></div>
             <button class="ad-btn" style="min-height:54px" data-save>${esc(T('content.save'))}</button>
@@ -214,6 +238,8 @@
           mount(dlg) {
             // "active" is stored true/false; undefined counts as shown
             if (f.active === undefined) f.active = true;
+            // the server's current rule (earns_stamp) until someone ticks it here; a new product: coffees do
+            if (typeof f.stamp !== 'boolean') f.stamp = f.earns_stamp ?? f.cat === 'coffee';
             bind(dlg, f);
             dlg.querySelector('[data-path="active"]').checked = f.active !== false;
             dlg.querySelector('[data-path="active"]').dataset.invert = '';
@@ -225,14 +251,20 @@
             };
             fillSection();
             dlg.querySelector('[data-path="cat"]').addEventListener('change', fillSection);
-            dlg.querySelector('[data-path="id"]').addEventListener('input', (e) => { const v = slug(e.target.value); e.target.value = v; f.id = v; });
+            const idEl = dlg.querySelector('[data-path="id"]');
+            let idTyped = !!f.id; // a new product's identifier follows its Hungarian name until someone edits it
+            idEl.addEventListener('input', (e) => { idTyped = true; const v = slug(e.target.value); e.target.value = v; f.id = v; });
+            if (!idEl.disabled) dlg.querySelector('[data-path="name.hu"]').addEventListener('input', (e) => {
+              if (idTyped) return;
+              f.id = idEl.value = slug(e.target.value).replace(/-+$/, '');
+            });
             mountGallery(dlg.querySelector('[data-gallery]'), f);
             mountFlavour(dlg.querySelector('[data-flavour]'), f);
             dlg.querySelector('form').addEventListener('submit', async (e) => {
               e.preventDefault();
               const btn = dlg.querySelector('[data-save]'); btn.disabled = true; btn.textContent = T('content.saving');
               try {
-                await BA.api('/admin/products', { method: 'POST', body: { ...f, order: Number(f.order) || 99, milks: f.milks || [], stock_photos: f.stock_photos === true, price_huf: Number(f.price_huf) || 0, flavor: f.flavor ?? null, section: f.section || null, behind: lines(f.behind) } });
+                await BA.api('/admin/products', { method: 'POST', body: { ...f, id: String(f.id || '').replace(/-+$/, ''), order: Number(f.order) || 99, milks: f.milks || [], stock_photos: f.stock_photos === true, stamp: f.stamp === true, price_huf: Number(f.price_huf) || 0, flavor: f.flavor ?? null, section: f.section || null, behind: lines(f.behind) } });
               } catch (err) { BA.fail(err); btn.disabled = false; btn.textContent = T('content.save'); return; }
               dlg.close(); BA.toast(T('content.saved')); await load();
             });
@@ -243,12 +275,12 @@
       root.onclick = (e) => {
         const b = e.target.closest('button'); if (!b) return;
         const find = (id) => products.find((p) => p.id === id);
-        if (b.dataset.add != null) openForm(BLANK_PRODUCT());
+        if (b.dataset.filter) { filter = b.dataset.filter; root.querySelectorAll('[data-filter]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); if (products) draw(); }
+        else if (b.dataset.add != null) openForm(BLANK_PRODUCT());
         else if (b.dataset.edit) openForm(find(b.dataset.edit));
         else if (b.dataset.toggle) { const p = find(b.dataset.toggle); setActive(p, p.active === false); }
         else if (b.dataset.revert) revert(find(b.dataset.revert));
       };
-      root.innerHTML = BA.loading();
       await load();
     },
   });

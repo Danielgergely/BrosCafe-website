@@ -127,8 +127,13 @@
     revert: '<path d="M4.5 9.5A8 8 0 1 1 4 13"/><path d="M4 4.5v5h5"/>',
     copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6.5a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
     trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.5h6.2a1.5 1.5 0 0 0 1.5-1.5l.9-12M10 11v5.5M14 11v5.5"/>',
+    search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+    go: '<path d="m9.5 6 6 6-6 6"/>',
   };
   BA.ico = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${ICO[name]}</svg>`;
+  /** "Kovács Ákos" -> "kovacs akos": what the list searches compare. */
+  BA.fold = (v) => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  BA.searchBox = (placeholder, testid) => `<label class="ad-search">${BA.ico('search')}<input type="search" data-search autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" placeholder="${esc(placeholder)}" aria-label="${esc(placeholder)}" data-testid="${esc(testid)}"></label>`;
 
   /** Run `fn` against a root element; the tab files use it so a failed load shows a retry instead of a blank page. */
   BA.load = async (root, loader, draw) => {

@@ -46,6 +46,7 @@ function lineXml(l: Line) {
     `<nettoErtek>${net}</nettoErtek><afaErtek>${gross - net}</afaErtek><bruttoErtek>${gross}</bruttoErtek></tetel>`;
 }
 
+// rendelesSzam stays empty: HungBros' Számlázz.hu plan refuses it (error 8, 27 Nov 2026); the order id is in megjegyzes
 function invoiceXml(app: App, inv: Invoice) {
   const cfg = config(app.env);
   const day = today(app).date, real = !cfg.proforma;
@@ -55,7 +56,7 @@ function invoiceXml(app: App, inv: Invoice) {
     `<beallitasok><szamlaagentkulcs>${x(cfg.key)}</szamlaagentkulcs><eszamla>true</eszamla><szamlaLetoltes>false</szamlaLetoltes><valaszVerzio>1</valaszVerzio><aggregator></aggregator><szamlaKulsoAzon>${x(cfg.orderPrefix + inv.ref)}</szamlaKulsoAzon></beallitasok>` +
     `<fejlec><keltDatum>${day}</keltDatum><teljesitesDatum>${inv.fulfilled ?? day}</teljesitesDatum><fizetesiHataridoDatum>${day}</fizetesiHataridoDatum>` +
     `<fizmod>bankkártya</fizmod><penznem>HUF</penznem><szamlaNyelve>${inv.lang === 'en' ? 'en' : 'hu'}</szamlaNyelve><megjegyzes>${x(inv.comment)}</megjegyzes>` +
-    `<arfolyamBank></arfolyamBank><arfolyam>0</arfolyam><rendelesSzam>${x(cfg.orderPrefix + inv.order)}</rendelesSzam><dijbekeroSzamlaszam></dijbekeroSzamlaszam>` +
+    `<arfolyamBank></arfolyamBank><arfolyam>0</arfolyam><rendelesSzam></rendelesSzam><dijbekeroSzamlaszam></dijbekeroSzamlaszam>` +
     `<elolegszamla>${real && t === 'elolegszamla'}</elolegszamla><vegszamla>${t === 'vegszamla'}</vegszamla><elolegSzamlaszam>${t === 'vegszamla' ? x(inv.refersTo) : ''}</elolegSzamlaszam>` +
     `<helyesbitoszamla>${t === 'helyesbito'}</helyesbitoszamla><helyesbitettSzamlaszam>${t === 'helyesbito' ? x(inv.refersTo) : ''}</helyesbitettSzamlaszam>` +
     `<dijbekero>${cfg.proforma}</dijbekero>${cfg.prefix ? `<szamlaszamElotag>${x(cfg.prefix)}</szamlaszamElotag>` : ''}<fizetve>${!cfg.proforma}</fizetve></fejlec>` +

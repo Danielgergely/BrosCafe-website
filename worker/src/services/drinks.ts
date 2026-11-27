@@ -3,11 +3,15 @@ import type { App } from '../http';
 import type { Doc, Filter } from '../db';
 import { COFFEE_ADDED, REWARD_REDEEMED } from './members';
 
-// Only coffees earn a stamp (owners, 2026-11-17): the coffee group plus the coffee-based specials. Matcha, hot
-// chocolate, tea, smoothies and bottled drinks don't. A new coffee special must be added to COFFEE_SPECIALS.
+// Only coffees earn a stamp (owners, 2026-11-17). A product's admin "stamp" checkbox wins; without one, the coffee
+// group plus these coffee-based specials do. Matcha, hot chocolate, tea, smoothies and bottled drinks don't.
 const COFFEE_SPECIALS = ['pistachio-latte', 'caramel-latte', 'pumpkin-spice-latte', 'espresso-tonic'];
-const STAMPED = { $or: [{ cat: 'coffee' }, { id: { $in: COFFEE_SPECIALS } }] };
-export const earnsStamp = (id: string, cat: string) => cat === 'coffee' || COFFEE_SPECIALS.includes(id);
+const UNSET = { stamp: { $exists: false } };
+const STAMPED = { $or: [{ stamp: true }, { ...UNSET, cat: 'coffee' }, { ...UNSET, id: { $in: COFFEE_SPECIALS } }] };
+export const earnsStamp = (p: { id: string; cat: string; stamp?: boolean }) =>
+  typeof p.stamp === 'boolean' ? p.stamp : p.cat === 'coffee' || COFFEE_SPECIALS.includes(p.id);
+/** Products as the site and admin see them, with the effective stamp rule spelled out. */
+export const withStamp = (docs: Doc[]) => docs.map((p) => ({ ...p, earns_stamp: earnsStamp(p as { id: string; cat: string; stamp?: boolean }) }));
 
 export async function choices(app: App): Promise<Doc[]> {
   return app.db.products.find(

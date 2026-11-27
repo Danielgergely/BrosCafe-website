@@ -378,7 +378,9 @@ async function grantStamps(app: App, p: Doc) {
   if (!claim.meta.changes) return; // the payer id is the idempotency key
   const member = await app.db.members.findOne({ email: String(p.loyalty_email).toLowerCase() });
   if (!member) return;
-  const s = settings(app.env), cups = (await itemsOf(app, p.id)).filter((i) => earnsStamp(i.product_id, i.cat));
+  const items = await itemsOf(app, p.id);
+  const products = new Map((await app.db.products.find({ id: { $in: items.map((i) => i.product_id) } })).map((d) => [d.id, d]));
+  const s = settings(app.env), cups = items.filter((i) => earnsStamp((products.get(i.product_id) as any) ?? { id: i.product_id, cat: i.cat }));
   let n = 0;
   for (const cup of cups) {
     const required = tiers.stampsRequired(member, s);

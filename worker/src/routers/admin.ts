@@ -7,6 +7,7 @@ import { requireAdmin } from '../security';
 import { settings } from '../config';
 import { nowIso } from '../util';
 import * as analytics from '../services/analytics';
+import * as drinks from '../services/drinks';
 import * as appSettings from '../services/app_settings';
 import * as media from '../services/media';
 import * as members from '../services/members';
@@ -153,6 +154,7 @@ const PRODUCT_UPSERT: Record<string, Field> = {
   pairings: { check: vStrList, def: () => [] },
   active: { check: vBool, def: () => true },
   stock_photos: { check: vBool, def: () => false },
+  stamp: { check: vBool, optional: true },
 };
 
 const POST_UPSERT: Record<string, Field> = {
@@ -286,7 +288,7 @@ export function register(api: Router) {
   admin('get', '/analytics/segments', (c) => analytics.segments(c));
 
   // ---------------------------------------------------------------- catalog
-  admin('get', '/products', (c) => c.db.products.find({}, { sort: { order: 1 }, limit: 200 }));
+  admin('get', '/products', async (c) => drinks.withStamp(await c.db.products.find({}, { sort: { order: 1 }, limit: 200 })));
 
   admin('post', '/products', async (c, user) => {
     const inv = new Invalid();
