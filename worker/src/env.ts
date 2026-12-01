@@ -46,6 +46,10 @@ export interface Env {
   CAFE_HOURS_WEEKDAYS?: string;
   CAFE_HOURS_WEEKEND?: string;
 
+  VAPID_PUBLIC_KEY?: string; // Web Push for staff alerts (services/webpush.ts); the private key is a secret
+  VAPID_PRIVATE_KEY?: string;
+  SHIFT_END?: string; // "18:00", café time
+
   // Apple Wallet (names as in the Python version where they existed)
   APPLE_PASS_CONFIGURED?: string;
   APPLE_PASS_TYPE_ID?: string;

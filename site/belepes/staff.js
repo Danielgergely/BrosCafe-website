@@ -73,7 +73,11 @@
     keep(data.token);
     return data.user;
   }
-  function signOut() { drop(); location.replace(LOGIN); }
+  function signOut() {
+    const tok = token(); // signing out ends the shift: no more order alerts to this phone (keepalive survives the page change)
+    if (tok) try { fetch('/api/staff/shift', { method: 'POST', keepalive: true, headers: { Authorization: `Bearer ${tok}`, 'Content-Type': 'application/json' }, body: '{"on":false}' }).catch(() => {}); } catch (e) { /* */ }
+    drop(); location.replace(LOGIN);
+  }
   /** The signed-in user, or false. A network failure throws instead of signing anyone out. */
   async function me() {
     if (!token()) return false;

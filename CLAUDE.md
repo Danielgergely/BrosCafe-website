@@ -44,5 +44,5 @@ the export afterwards (it holds customer data).
 - **Game**: the server replays every run (`worker/src/game/runner.ts`) and must match `site/jatek/runnerSim.js`
   exactly (32-bit integer maths). Change both or neither.
 - **Wallet**: `FRONTEND_URL` is baked into every issued pass; never issue passes while it points anywhere but the
-  final domain (`APPLE_PASS_CONFIGURED`/`GOOGLE_WALLET_CONFIGURED` stay "false" until switch night).
+  final domain: only the production env (`FRONTEND_URL` = broscafe.hu) sets `APPLE_PASS_CONFIGURED`/`GOOGLE_WALLET_CONFIGURED`.
 - **Brand**: olive #68704B, espresso #25251C, ivory #F3EBDD, champagne #C6A875, taupe #BDAA96 (tokens in CSS only).

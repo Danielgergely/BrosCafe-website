@@ -17,5 +17,6 @@ import { register as wallet } from './routers/wallet';
 import { register as admin } from './routers/admin';
 import { register as afterHours } from './routers/after_hours';
 import { register as delivery } from './routers/delivery';
+import { register as staffPush } from './routers/staff_push';
 
-export const routes: ((api: Router) => void)[] = [meta, staffAuth, customerAuth, members, scan, liveSales, track, content, contact, game, media, reels, reviews, wallet, admin, afterHours, delivery];
+export const routes: ((api: Router) => void)[] = [meta, staffAuth, customerAuth, members, scan, liveSales, track, content, contact, game, media, reels, reviews, wallet, admin, afterHours, delivery, staffPush];

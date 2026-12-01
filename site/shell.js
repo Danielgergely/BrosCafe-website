@@ -139,7 +139,9 @@
   B.mount($('#site-header')); B.mount($('#more-sheet'));
   document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('[data-sign-out]')) customer.signOut(); }); // then the link goes home
 
-  document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png">`);
+  // the counter has its own Home Screen app (start_url /pult/), for staff alerts
+  const manifest = page === 'scanner' ? '/pult/manifest.webmanifest' : '/manifest.webmanifest';
+  document.head.insertAdjacentHTML('beforeend', `<link rel="manifest" href="${manifest}"><link rel="apple-touch-icon" href="/apple-touch-icon.png">`);
 
   // staff admin pages: no site header, tab bar or footer, only a small floating way back to the site
   const BARE = ['admin-app', 'after-hours-admin', 'delivery-admin'].includes(page);

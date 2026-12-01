@@ -67,9 +67,23 @@ function* monthsBack(today: string, count: number): Generator<[number, number]> 
   }
 }
 
-function dailyTarget(app: App): number | null {
+type Receipts = { count: number; gross: number; net: number };
+const RECEIPTS_FOR_RATIO = 10;
+// Takeaways rung up at 27% from this day; earlier days (all 5%) would pull the usual ratio down.
+const TAKEAWAY_27_FROM = '2026-11-28';
+const ratioOf = (r: Receipts | undefined) => (r && r.count >= RECEIPTS_FOR_RATIO && r.net > 0 ? r.gross / r.net : null);
+
+/** Average gross/net of the last 20 open days since TAKEAWAY_27_FROM; null until 5 such days exist. */
+function usualRatio(history: Doc[]): number | null {
+  const ratios = history.filter((d) => d.date >= TAKEAWAY_27_FROM).map((d) => ratioOf(d.receipts)).filter((r): r is number => r !== null).slice(-20);
+  return ratios.length >= 5 ? mean(ratios) : null;
+}
+
+/** Gross break-even: the net one × today's gross/net (dine-in 5% vs takeaway 27%); early in the day the usual ratio, then GROSS_PER_NET. */
+function dailyTarget(app: App, usual: number | null, today?: Receipts): number | null {
   const s = settings(app.env);
-  const target = pyRound(s.break_even_net_ft * s.gross_per_net);
+  const ratio = ratioOf(today) ?? usual ?? s.gross_per_net;
+  const target = pyRound(s.break_even_net_ft * ratio);
   return target > 0 ? target : null;
 }
 
@@ -163,7 +177,7 @@ type Product = { count: number; gross: number };
 async function fetchToday(client: Fruitsys, today: string) {
   const hours = new Map<number, number>();
   let sold: { name: string; unit: string; count: number; gross: number }[] = [];
-  const receipts: Record<'count' | 'gross' | 'net', number> = { count: 0, gross: 0, net: 0 };
+  const receipts: Receipts = { count: 0, gross: 0, net: 0 };
   for (const workday of await client.workdays(Number(today.slice(0, 4)), Number(today.slice(5, 7)))) {
     if (workday.opened_at.slice(0, 10) !== today) continue;
     for (const [hour, amount] of await client.hourly(workday.id)) hours.set(hour, (hours.get(hour) ?? 0) + amount);
@@ -216,7 +230,7 @@ async function refresh(app: App): Promise<Doc> {
     context: daytypes.context(today, s.cafe_tz),
     weather: todayWeather,
     ...comparison(past, total, now),
-    ...target(app, total, now, past, previous),
+    ...target(app, total, now, past, previous, receipts, usualRatio(history)),
     ...records(past, history, total),
     ...baskets(receipts, past),
     top_product: (top(products, 1)[0] ?? null),
@@ -264,8 +278,8 @@ function comparison(past: Doc[], total: number, now: Now) {
   };
 }
 
-function target(app: App, total: number, now: Now, past: Doc[], previous: Doc) {
-  const goal = dailyTarget(app);
+function target(app: App, total: number, now: Now, past: Doc[], previous: Doc, receipts: Receipts, usual: number | null) {
+  const goal = dailyTarget(app, usual, receipts);
   if (!goal) return { target: null, target_progress: null, target_missing: null, target_reached_at: null, target_eta: null, projected_day: null };
 
   let reachedAt: string | null = null;
@@ -354,7 +368,7 @@ function week(history: Doc[], today: string, total: number) {
 function month(app: App, history: Doc[], today: string, total: number) {
   const prefix = today.slice(0, 7);
   const days: number[] = history.filter((d) => d.date.startsWith(prefix)).map((d) => d.total).concat(total ? [total] : []);
-  const goal = dailyTarget(app);
+  const goal = dailyTarget(app, usualRatio(history));
   return {
     total: days.reduce((a, b) => a + b, 0),
     open_days: days.length,

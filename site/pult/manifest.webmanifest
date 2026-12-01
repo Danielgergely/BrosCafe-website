@@ -1,0 +1,15 @@
+{
+  "short_name": "Bros Pult",
+  "name": "Bros Cafe — pult",
+  "icons": [
+    { "src": "/logo192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/logo512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logo512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "id": "/pult/",
+  "start_url": "/pult/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#25251C",
+  "background_color": "#25251C"
+}

@@ -2,6 +2,7 @@
 import { json, type App, type Ctx } from '../http';
 import { settings } from '../config';
 import * as email from './email';
+import { notifyStaff } from './staff_alerts';
 import { localParts, parseIso } from '../util';
 export { addDays } from './daytypes';
 
@@ -183,11 +184,11 @@ export async function mail(app: App, m: Mail) {
     body + button + link +
     `<tr><td style="padding:14px 24px 22px;border-top:1px solid ${C.line};font-size:12px;line-height:1.6;color:${C.muted}">${footer}</td></tr>` +
     '</table></td></tr></table></body></html>';
-  try {
-    await email.send(app, m.to, m.subject, html, textBody + linkText + (m.button ? `\n\n${m.button[0]}: ${m.button[1]}` : ''));
-  } catch (e) {
-    console.error(`email to ${m.to} failed: ${m.subject}`, e);
-  }
+  const sent = email.send(app, m.to, m.subject, html, textBody + linkText + (m.button ? `\n\n${m.button[0]}: ${m.button[1]}` : ''))
+    .catch((e) => console.error(`email to ${m.to} failed: ${m.subject}`, e));
+  // staff emails also go to the phones of whoever is on shift; Delivery opens the board, After Hours the counter page
+  const alert = m.staff && notifyStaff(app, { title: m.subject, body: textBody.replace(/\n{2,}/g, '\n').slice(0, 600), url: /After Hours/.test(m.subject) ? '/pult/' : '/admin/delivery/' });
+  await Promise.all([sent, alert]);
 }
 /** '<p><b>k:</b> v</p>' rows and the same as plain text. */
 export function rows(pairs: [string, string | number | null | undefined][]) {

@@ -37,7 +37,7 @@ and Delivery stay "coming soon" until their backends exist.
 4. Rackforest is monthly; Daniel checks the cancellation terms. Not blocking.
 5. Registrar: **Rackhost** (DNS at dns24.hu).
 6. Leave the live site as it is (no hours fix there).
-7. `BREAK_EVEN_NET_FT` = **65 000** (set in `wrangler.jsonc` and the Worker default, 17 Nov).
+7. `BREAK_EVEN_NET_FT` = **68 000**, `GROSS_PER_NET` = **1.17** (60% takeaway at 27%, 27 Nov); the 0 point uses the day's real gross/net once 10 receipts are in, otherwise the average of the last 20 days since 28 Nov (from 5 days).
 8. Fruitsys from the preview: yes (secrets set on the preview 17 Nov).
 
 ---
