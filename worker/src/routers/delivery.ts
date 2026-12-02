@@ -12,6 +12,7 @@ export function register(api: Router) {
   const withCard = async (c: Ctx) => { const b = await body(c), m = await optionalCustomer(c); if (m && !b.loyalty_email) b.loyalty_email = m.email; return b; };
   api.get(`${p}/slots`, handle((c) => dl.slots(c, c.query.get('days'))));
   api.get(`${p}/address-suggest`, handle((c) => zone.suggest(c, c.query.get('q'))));
+  api.get(`${p}/first-order`, handle(async (c) => ({ pct: await dl.firstOrderPct(c, c.query.get('email')) })));
   api.post(`${p}/address-check`, handle(async (c) => { const b = await body(c); return zone.check(c, b.address, b.postcode); }));
   api.post(`${p}/orders`, handle(async (c) => dl.createOrder(c, await body(c))));
   api.get(`${p}/orders/{id}/status`, handle((c) => dl.orderStatus(c, c.params.id, c.query.get('t'))));

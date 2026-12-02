@@ -102,7 +102,7 @@ export async function slots(app: App, daysParam: unknown) {
     if (infos.length && infos.every((x) => x.status === 'past')) continue; // today, after its last cutoff
     days.push({ date, slots: infos });
   }
-  return { free_from: s.free_from, fee: s.fee_huf, zone_m: zone.radius(app), rush: rushView(s), days, extras: extrasView(), payments_ready: stripe.ready(app.env), bookings_open: bookingsOpen(app) };
+  return { free_from: s.free_from, fee: s.fee_huf, zone_m: zone.radius(app), rush: rushView(s), days, extras: extrasView(), payments_ready: stripe.ready(app.env), bookings_open: bookingsOpen(app), first_order_pct: promoPct(app) };
 }
 
 // ---- pricing from the catalogue ----
@@ -131,10 +131,14 @@ async function priceCups(app: App, items: unknown): Promise<Cup[]> {
   });
 }
 const sum = (cups: { price: number }[]) => cups.reduce((n, c) => n + c.price, 0);
-// Launch deal (Daniel 2026-12-02): while DL_FIRST_ORDER_PCT is set, the first order that is not cancelled or expired gets
-// that much off every line. The lowered prices are stored, so Stripe, invoices, refunds and cancel fees follow them.
-const firstOrderPct = (app: App) => Math.min(100, Math.max(0, Number.parseInt(String(app.env.DL_FIRST_ORDER_PCT ?? ''), 10) || 0));
-const DISCOUNT_TAKEN = "SELECT 1 FROM dl_orders WHERE discount_pct > 0 AND status NOT IN ('cancelled', 'expired')";
+// Launch deal (Daniel 2026-12-02): while DL_FIRST_ORDER_PCT is set, a payer whose e-mail has no paid order yet gets that
+// much off every line. The lowered prices are stored, so Stripe, invoices, refunds and cancel fees follow them.
+const promoPct = (app: App) => Math.min(100, Math.max(0, Number.parseInt(String(app.env.DL_FIRST_ORDER_PCT ?? ''), 10) || 0));
+export async function firstOrderPct(app: App, email: unknown) {
+  const pct = promoPct(app), e = String(email ?? '').trim().toLowerCase();
+  if (!pct || !EMAIL.test(e)) return 0;
+  return (await d1(app).prepare("SELECT 1 FROM dl_payers WHERE lower(email) = ? AND status = 'paid'").bind(e).first()) ? 0 : pct;
+}
 const off = (huf: number, pct: number) => Math.round((huf * (100 - pct)) / 100);
 const discounted = (cups: Cup[], pct: number) => (pct ? cups.map((c) => ({ ...c, price: off(c.price, pct) })) : cups);
 const discountNote = (pct: number, en: boolean) => (pct ? (en ? ` (first order −${pct}%)` : ` (első rendelés −${pct}%)`) : '');
@@ -213,13 +217,13 @@ async function readOrder(app: App, b: Doc, kind: 'company' | 'group'): Promise<P
 const cutoffOf = (app: App, date: string, slot: Slot) => new Date(instant(app, date, slot.time).getTime() - slot.cutoff_min * 60_000);
 const groupCode = () => { const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => abc[b % abc.length]).join(''); };
 
-function payerInsert(app: App, o: { id: string; orderId: string; party: Party; organiser: boolean; amount: number; fee: number; lang: string; path: string; holdUntil: Date }, where: string, whereArgs: unknown[]) {
+function payerInsert(app: App, o: { id: string; orderId: string; party: Party; organiser: boolean; amount: number; fee: number; pct: number; lang: string; path: string; holdUntil: Date }, where: string, whereArgs: unknown[]) {
   const p = o.party, inv = p.invoice;
   return d1(app).prepare(
-    `INSERT INTO dl_payers (id, order_id, name, email, loyalty_email, inv_name, tax_number, zip, city, inv_street, organiser, status, hold_expires, amount_huf, fee_huf, lang, return_path, created_at)
-     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ? WHERE ${where}`,
+    `INSERT INTO dl_payers (id, order_id, name, email, loyalty_email, inv_name, tax_number, zip, city, inv_street, organiser, status, hold_expires, amount_huf, fee_huf, discount_pct, lang, return_path, created_at)
+     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ? WHERE ${where}`,
   ).bind(o.id, o.orderId, p.name, p.email, p.loyaltyEmail ?? null, inv?.name ?? null, inv?.tax ?? null, inv?.zip ?? null, inv?.city ?? null, inv?.street ?? null, o.organiser ? 1 : 0,
-    isoAt(o.holdUntil), o.amount, o.fee, o.lang, o.path, nowIso(), ...whereArgs);
+    isoAt(o.holdUntil), o.amount, o.fee, o.pct, o.lang, o.path, nowIso(), ...whereArgs);
 }
 const itemInserts = (app: App, orderId: string, payerId: string, cups: Cup[]) => cups.map((c) => d1(app).prepare(
   `INSERT INTO dl_items (order_id, payer_id, product_id, cat, label, who, milk, size, iced, extras, note, price_huf) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM dl_payers WHERE id = ?)`,
@@ -243,15 +247,14 @@ async function checkout(app: App, o: { payerId: string; orderId: string; cups: C
 }
 
 /** Inserts order + payer + cups in one batch; the order row is only written while the slot still has room. */
-async function place(app: App, v: Place, promo = true): Promise<{ orderId: string; code: string | null; checkout_url: string; url: string | null }> {
+async function place(app: App, v: Place) {
   const s = await readSettings(app), orderId = await nextId(app, 'BD'), payerId = `${orderId}-${tokenUrlsafe(6)}`, code = v.kind === 'group' ? groupCode() : null;
-  const pct = promo && firstOrderPct(app) && !(await d1(app).prepare(DISCOUNT_TAKEN).first()) ? firstOrderPct(app) : 0;
+  const pct = await firstOrderPct(app, v.payer.email);
   const cups = discounted(v.cups, pct);
   const fee = off(v.pickup ? 0 : feeFor(s, v.cups.length), pct); // company: below free_from; group: the organiser carries it until the group reaches free_from
   const cutoff = v.slot ? cutoffOf(app, v.date, v.slot) : null;
   const sessionEnd = v.payBy ?? new Date(Date.now() + stripe.SESSION_MIN * 60_000), holdUntil = new Date(sessionEnd.getTime() + 2 * 60_000);
-  // a second order racing for the discount loses it (retried below without)
-  const capacity = (v.slot ? `${CUPS_IN_SLOT} + ? <= ?` : '1 = 1') + (pct ? ` AND NOT EXISTS (${DISCOUNT_TAKEN})` : '');
+  const capacity = v.slot ? `${CUPS_IN_SLOT} + ? <= ?` : '1 = 1';
   const capArgs = v.slot ? [v.date, v.slot.id, nowIso(), v.cups.length, v.slot.capacity] : [];
   const res = await d1(app).batch([
     d1(app).prepare(
@@ -259,11 +262,10 @@ async function place(app: App, v: Place, promo = true): Promise<{ orderId: strin
        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${capacity}`,
     ).bind(orderId, v.kind, v.pickup ? 1 : 0, code, v.date, v.slot?.id ?? null, v.slot ? 0 : 1, v.slot?.time ?? null, cutoff ? isoAt(cutoff) : null, v.kind === 'group' ? 'open' : 'pending',
       v.address.company, v.address.street, v.address.floor, v.address.note || null, v.contact.name, v.contact.email, v.contact.phone, fee, v.recurringId ?? null, v.lang, v.path, nowIso(), pct, ...capArgs),
-    payerInsert(app, { id: payerId, orderId, party: v.payer, organiser: v.kind === 'group', amount: sum(cups) + fee, fee, lang: v.lang, path: v.path, holdUntil }, 'EXISTS (SELECT 1 FROM dl_orders WHERE id = ?)', [orderId]),
+    payerInsert(app, { id: payerId, orderId, party: v.payer, organiser: v.kind === 'group', amount: sum(cups) + fee, fee, pct, lang: v.lang, path: v.path, holdUntil }, 'EXISTS (SELECT 1 FROM dl_orders WHERE id = ?)', [orderId]),
     ...itemInserts(app, orderId, payerId, cups),
   ]);
   if (!res[0].meta.changes) {
-    if (pct) return place(app, v, false);
     const left = Math.max(0, v.slot!.capacity - ((await booked(app, v.date, v.date)).get(`${v.date}|${v.slot!.id}`) ?? 0));
     throw new ApiError(409, 'slot_full', { left });
   }
@@ -304,7 +306,7 @@ export async function groupView(app: App, code: string) {
   return {
     code: o.group_code, status: o.status === 'open' ? 'open' : 'locked', closed_early: !!(o.locked_at && o.cutoff_at && o.locked_at < o.cutoff_at), date: o.date, time: o.slot_time, cutoff_at: iso(o.cutoff_at), company: o.company,
     address: { street: o.street, floor: o.floor }, organiser: o.contact_name, drinks, free_from: s.free_from, fee: s.fee_huf, fee_due: feeFor(s, drinks), fee_rule: GROUP_FEE_RULE, participants, extras: extrasView(),
-    payments_ready: stripe.ready(app.env), bookings_open: bookingsOpen(app),
+    payments_ready: stripe.ready(app.env), bookings_open: bookingsOpen(app), first_order_pct: promoPct(app),
   };
 }
 
@@ -321,10 +323,10 @@ export async function joinGroup(app: App, code: string, b: Doc) {
   if (!o) throw new ApiError(404, 'not_found');
   if (o.status !== 'open') throw new ApiError(409, 'locked');
   const slot = await d1(app).prepare('SELECT * FROM dl_slots WHERE id = ?').bind(o.slot_id).first<Slot>();
-  const pct = o.discount_pct ?? 0, cups = discounted(priced, pct);
+  const pct = await firstOrderPct(app, party.email), cups = discounted(priced, pct);
   const capacity = slot?.capacity ?? 0, payerId = `${o.id}-${tokenUrlsafe(6)}`, lang = langOf(b.lang), path = returnPath(b.return_path, [PATHS[1]], `${o.return_path}csoport/`);
   const res = await d1(app).batch([
-    payerInsert(app, { id: payerId, orderId: o.id, party, organiser: false, amount: sum(cups), fee: 0, lang, path, holdUntil: new Date(Date.now() + stripe.HOLD_MIN * 60_000) },
+    payerInsert(app, { id: payerId, orderId: o.id, party, organiser: false, amount: sum(cups), fee: 0, pct, lang, path, holdUntil: new Date(Date.now() + stripe.HOLD_MIN * 60_000) },
       `${CUPS_IN_SLOT} + ? <= ? AND EXISTS (SELECT 1 FROM dl_orders WHERE id = ? AND status = 'open')`, [o.date, o.slot_id, nowIso(), cups.length, capacity, o.id]),
     ...itemInserts(app, o.id, payerId, cups),
   ]);
@@ -348,7 +350,7 @@ async function itemsOf(app: App, payerId: string) {
 const wantsInvoice = (p: Doc) => !!(p.zip && p.city && p.inv_street);
 const FEE_LINE = 'Kiszállítási díj';
 function invoiceOf(app: App, p: Doc, o: Doc, items: Doc[], type: szamlazz.Kind = 'szamla', extra: Partial<szamlazz.Invoice> = {}): szamlazz.Invoice {
-  const cfg = szamlazz.config(app.env), en = p.lang === 'en', grouped = new Map<string, szamlazz.Line>(), note = discountNote(o.discount_pct ?? 0, false);
+  const cfg = szamlazz.config(app.env), en = p.lang === 'en', grouped = new Map<string, szamlazz.Line>(), note = discountNote(p.discount_pct ?? 0, false);
   for (const i of items) {
     const k = `${i.label}|${i.price_huf}`;
     grouped.set(k, { name: i.label + note, quantity: (grouped.get(k)?.quantity ?? 0) + 1, grossHuf: i.price_huf, vat: cfg.dlDrinkVat });

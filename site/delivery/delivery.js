@@ -29,6 +29,22 @@
     $$('[data-fee]').forEach((el) => { el.textContent = t(FEE_TEXT[el.dataset.fee], { n: RULES.freeFrom, fee: ft(RULES.fee) }); });
   }
 
+  // Launch deal: a customer's first order (by e-mail) gets PROMO.pct off every line; the server decides, this only shows it
+  const PROMO = { pct: 0 };
+  const offPrice = (huf, p) => Math.round((huf * (100 - p)) / 100);
+  function setPromo(pct) {
+    PROMO.pct = Number(pct) || 0;
+    $$('[data-promo]').forEach((el) => {
+      el.hidden = !PROMO.pct;
+      if (PROMO.pct) el.innerHTML = `<b>−${PROMO.pct}%</b><span>${t('Az első rendelésed minden tételéből {p}% kedvezményt kapsz. A fizetésnél automatikusan levonjuk.', { p: PROMO.pct })}</span>`;
+    });
+  }
+  /** This e-mail's discount: a number, or null while unknown (no valid e-mail yet, or the check failed). */
+  async function promoFor(email) {
+    if (!PROMO.pct || !EMAIL.test(email)) return null;
+    try { return (await api.firstOrder(email)).pct; } catch { return null; }
+  }
+
   const COFFEE_SET = new Set('espresso espresso-macchiato cortado cappuccino flat-white latte americano matcha-latte'.split(' ')); // /shared/media/coffee-<id>-1x1
   const hm = (s) => s.replace(/^0/, '');
   const feeFor = (n) => (n >= RULES.freeFrom ? 0 : RULES.fee);
@@ -164,6 +180,7 @@
     const put = (path, data) => call(path, { method: 'PUT', body: JSON.stringify(data || {}) });
     return {
       slots: () => call(`/slots?days=${CONFIG.daysAhead}`),
+      firstOrder: (email) => call(`/first-order?email=${encodeURIComponent(email)}`), // -> { pct }
       checkAddress: (address, postcode) => post('/address-check', { address, postcode }), // -> { status, radius_m }
       suggest: (q) => call(`/address-suggest?q=${encodeURIComponent(q)}`), // -> { items: [{ street, postcode, district, house }] }
       order: (payload) => post('/orders', payload), // -> { checkout_url }
@@ -366,8 +383,11 @@
     const form = $('#dl-form'), F = (n) => form.elements[n], setErr = errors(form);
     window.BROS_TERMS?.bind(form, 'dl', { linkOnly: true });
     // signed in: name and e-mail from their card, unless already typed
-    if (guestToken()) B.shell.customer.me().then((m) => { if (!m) return; if (!F('name').value) F('name').value = m.name || ''; if (!F('email').value) F('email').value = m.email || ''; }).catch(() => {});
+    const checkPromo = async () => { const e = F('email').value.trim(), r = await promoFor(e); if (e === F('email').value.trim()) { mine = r; summary(); } };
+    F('email').addEventListener('change', checkPromo);
+    if (guestToken()) B.shell.customer.me().then((m) => { if (!m) return; if (!F('name').value) F('name').value = m.name || ''; if (!F('email').value) F('email').value = m.email || ''; checkPromo(); }).catch(() => {});
     const menuEl = $('#dl-menu'), catsEl = $('#dl-cats'), cupsEl = $('#dl-cups'), daysEl = $('#dl-days'), slotsEl = $('#dl-slots'), sum = $('#dl-sum'), result = $('#dl-result'), ret = $('#dl-return'), payBtn = $('#dl-pay');
+    let mine = null; // this e-mail's first-order discount (null = not known yet)
     let bag = null, cups = [], cat = CONFIG.cats[0], data = null, day = null, slot = null, capShown = false, sending = false, liveTimer = null; // slot: a slot id or 'rush'
     const kind = () => (pickup() ? 'company' : F('pay').value || 'company'); // pickup has no "who pays" choice
     const pickup = () => F('how').value === 'pickup', delivery = () => F('how').value === 'delivery';
@@ -544,7 +564,7 @@
         setExtras(data.extras);
         if (data.bookings_open === false) ordersClosed(form);
         else if (data.payments_ready === false) notReady(ret);
-        setRules(data.free_from, data.fee); setZone(data.zone_m);
+        setRules(data.free_from, data.fee); setZone(data.zone_m); setPromo(data.first_order_pct);
         // a day whose every slot is already past is not offered at all
         data.days = data.days.filter((d) => !d.slots.length || d.slots.some((s) => s.status !== 'past'));
         const open = (d) => d.slots.some((s) => s.status === 'open');
@@ -600,6 +620,7 @@
     // summary, the bag (phone), the steps and the pay button follow every change
     function summary() {
       const n = cups.length, sub = cups.reduce((s, c) => s + cupPrice(c), 0), pick = pickup(), fee = n && !pick ? feeFor(n) : 0;
+      const p = mine || 0, disc = p ? cups.reduce((s, c) => s + cupPrice(c) - offPrice(cupPrice(c), p), 0) + fee - offPrice(fee, p) : 0;
       const row = (k, v, cls) => `<div${cls ? ` class="${cls}"` : ''}><dt>${k}</dt><dd>${v}</dd></div>`;
       sum.innerHTML =
         (n ? row(t('Italok'), ft(sub)) : '') +
@@ -607,13 +628,15 @@
           : row(t('Kiszállítás'), n ? (fee ? `${ft(fee)}<small>${t('{n} italtól ingyenes', { n: RULES.freeFrom })}</small>` : t('ingyenes')) : `<span class="is-empty">${t('{fee}, {n} italtól ingyenes', { n: RULES.freeFrom, fee: ft(RULES.fee) })}</span>`) +
             `<div class="dl-sum__prog">${progress(n)}</div>`) +
         row(t('Időpont'), slotText() || `<span class="is-empty">${t('Még nincs kiválasztva')}</span>`) +
-        row(t('Fizetendő'), ft(sub + fee), 'dl-sum__total');
+        (p && n ? row(t('Első rendelés −{p}%', { p }), `−${ft(disc)}`, 'dl-sum__promo')
+          : PROMO.pct && mine === null ? row(t('Első rendelés'), `<span class="is-empty">${t('−{p}%, ha még nem rendeltél ezzel az e-mail-címmel', { p: PROMO.pct })}</span>`) : '') +
+        row(t('Fizetendő'), ft(sub + fee - disc), 'dl-sum__total');
       const cap = capMsg();
       if (cap) { setErr('slot', cap); capShown = true; } else if (capShown) { setErr('slot', ''); capShown = false; }
-      fillBag(n, sub, fee);
+      fillBag(n, sub, fee, disc);
       steps();
       // screen readers hear the total once the basket settles, not on every keystroke
-      clearTimeout(liveTimer); liveTimer = setTimeout(() => { $('#dl-sum-live').textContent = n ? `${tn('{n} ital', n)}, ${t('Fizetendő')}: ${ft(sub + fee)}` : ''; }, 900);
+      clearTimeout(liveTimer); liveTimer = setTimeout(() => { $('#dl-sum-live').textContent = n ? `${tn('{n} ital', n)}, ${t('Fizetendő')}: ${ft(sub + fee - disc)}` : ''; }, 900);
     }
 
     // the four steps: a finished one folds to one line with a check once the guest moves on (a time folds when picked)
@@ -669,15 +692,16 @@
         customize(cups[i], () => { renderCups(); summary(); }, () => { bag.open(); });
       }
     });
-    function fillBag(n, sub, fee) {
+    function fillBag(n, sub, fee, disc) {
       if (!bag) return;
       bag.set(n);
       bag.list.innerHTML = cups.map((c) => { const d = menu.get(c.id), extra = [...cupOpts(c), c.who.trim()].filter(Boolean); return `<li class="dl-bag-line" data-uid="${c.uid}">
         <button type="button" class="dl-bag-line__name" data-custom aria-label="${esc(`${t('Testreszabás')}: ${d.name}`)}"><b>${esc(d.name)}</b>${extra.length ? `<small>${esc(extra.join(' · '))}</small>` : `<small>${t('Testreszabás')}</small>`}</button>
         <span class="dl-bag-line__price">${ft(cupPrice(c))}</span>
         <span class="dl-cup__qty"><button type="button" data-del aria-label="${esc(`${t('Pohár törlése')}: ${d.name}`)}">−</button><button type="button" data-dup aria-label="${esc(`${t('Még egy ugyanilyen')}: ${d.name}`)}">+</button></span></li>`; }).join('') +
-        (fee ? `<li><span>${t('Kiszállítás')}</span><span>${ft(fee)}</span></li>` : '');
-      bag.total.textContent = ft(sub + fee);
+        (fee ? `<li><span>${t('Kiszállítás')}</span><span>${ft(fee)}</span></li>` : '') +
+        (disc ? `<li><span>${t('Első rendelés −{p}%', { p: mine })}</span><span>−${ft(disc)}</span></li>` : '');
+      bag.total.textContent = ft(sub + fee - disc);
     }
     const place = () => {
       const r = orderSec.getBoundingClientRect(), s2 = sumCard.getBoundingClientRect();
@@ -853,7 +877,7 @@
     // the left column is redrawn on every change; the join form is built once, so a poll never wipes what someone typed
     function view() {
       const open = g.status === 'open', addr = [g.company, g.address.street, g.address.floor].filter(Boolean).map(esc).join(', ');
-      setRules(g.free_from, g.fee); setExtras(g.extras);
+      setRules(g.free_from, g.fee); setExtras(g.extras); setPromo(g.first_order_pct);
       let main = $('#dl-g-main'); if (!main) { root.innerHTML = '<div class="dl-g__main" id="dl-g-main"></div>'; main = $('#dl-g-main'); }
       main.innerHTML = `
           <section class="dl-card" aria-labelledby="dl-g-title">
@@ -905,8 +929,11 @@
     function bindForm() {
       const form = $('#dl-join'), setErr = errors(form), F = (n) => form.elements[n], opts = $('#dl-join-opts'), btn = $('.dl-join__btn', form), out = $('#dl-join-result');
       window.BROS_TERMS?.bind(form, 'dl', { linkOnly: true });
-      if (guestToken()) B.shell.customer.me().then((m) => { if (!m) return; ['name', 'email', 'loyalty_email'].forEach((n) => { if (!F(n).value) F(n).value = n === 'name' ? m.name : m.email; }); }).catch(() => {});
-      const price = () => { btn.textContent = cup ? `${t('Hozzáadom és fizetek')} · ${ft(cupPrice(cup))}` : t('Hozzáadom és fizetek'); };
+      if (guestToken()) B.shell.customer.me().then((m) => { if (!m) return; ['name', 'email', 'loyalty_email'].forEach((n) => { if (!F(n).value) F(n).value = n === 'name' ? m.name : m.email; }); checkPromo(); }).catch(() => {});
+      let mine = null; // this e-mail's first-order discount
+      const price = () => { btn.textContent = cup ? `${t('Hozzáadom és fizetek')} · ${ft(mine ? offPrice(cupPrice(cup), mine) : cupPrice(cup))}${mine ? ` (−${mine}%)` : ''}` : t('Hozzáadom és fizetek'); };
+      const checkPromo = async () => { const e = F('email').value.trim(), r = await promoFor(e); if (e === F('email').value.trim()) { mine = r; price(); } };
+      F('email').addEventListener('change', checkPromo);
       cup = null;
       const drink = () => {
         cup = F('drink').value && menu.has(F('drink').value) ? newCup(F('drink').value) : null; setErr('drink', '');

@@ -655,3 +655,9 @@
 .dl-cx__card .dl-sum__list { margin-top: 0; }
 .dl-cx__card dd small { display: block; font-weight: 400; font-size: 13px; color: var(--text-soft); }
 .dl-cx__actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* launch deal: first order −20% */
+.dl-promo { display: flex; align-items: center; gap: 12px; margin: 18px 0 0; padding: 12px 16px; border-radius: var(--r-lg, 16px); background: var(--olive); color: var(--ivory-hi); font: 500 15px/1.35 var(--sans); max-width: 34rem; }
+.dl-promo[hidden] { display: none; }
+.dl-promo b { flex: none; padding: 6px 10px; border-radius: var(--r-pill); background: var(--champagne); color: var(--espresso); font: 700 17px/1 var(--sans); }
+.dl-sum__promo dd { color: var(--olive-deep); font-weight: 600; }
