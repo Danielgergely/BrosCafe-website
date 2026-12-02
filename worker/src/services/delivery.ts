@@ -131,6 +131,13 @@ async function priceCups(app: App, items: unknown): Promise<Cup[]> {
   });
 }
 const sum = (cups: { price: number }[]) => cups.reduce((n, c) => n + c.price, 0);
+// Launch deal (Daniel 2026-12-02): while DL_FIRST_ORDER_PCT is set, the first order that is not cancelled or expired gets
+// that much off every line. The lowered prices are stored, so Stripe, invoices, refunds and cancel fees follow them.
+const firstOrderPct = (app: App) => Math.min(100, Math.max(0, Number.parseInt(String(app.env.DL_FIRST_ORDER_PCT ?? ''), 10) || 0));
+const DISCOUNT_TAKEN = "SELECT 1 FROM dl_orders WHERE discount_pct > 0 AND status NOT IN ('cancelled', 'expired')";
+const off = (huf: number, pct: number) => Math.round((huf * (100 - pct)) / 100);
+const discounted = (cups: Cup[], pct: number) => (pct ? cups.map((c) => ({ ...c, price: off(c.price, pct) })) : cups);
+const discountNote = (pct: number, en: boolean) => (pct ? (en ? ` (first order −${pct}%)` : ` (első rendelés −${pct}%)`) : '');
 /** A stored cup as an order request again (recurring orders, "order again"). */
 export const itemRequest = (i: Doc) => ({
   product_id: i.product_id, who: i.who ?? '', milk: i.milk ?? '', size: i.size ?? 0, iced: !!i.iced, note: i.note ?? '',
@@ -219,10 +226,11 @@ const itemInserts = (app: App, orderId: string, payerId: string, cups: Cup[]) =>
 ).bind(orderId, payerId, c.product_id, c.cat, c.label, c.who || null, c.milk, c.size, c.iced, c.extras, c.note, c.price, payerId));
 
 /** One Checkout session for one payer; on failure the hold is released. */
-async function checkout(app: App, o: { payerId: string; orderId: string; cups: Cup[]; fee: number; email: string; lang: string; success: string; cancel: string; expiresAt?: Date; what: string; authorizeOnly?: boolean }) {
+async function checkout(app: App, o: { payerId: string; orderId: string; cups: Cup[]; fee: number; pct: number; email: string; lang: string; success: string; cancel: string; expiresAt?: Date; what: string; authorizeOnly?: boolean }) {
   try {
-    const lines = o.cups.map((c) => ({ name: c.label, amountHuf: c.price }));
-    if (o.fee) lines.push({ name: o.lang === 'en' ? 'Delivery fee' : 'Kiszállítási díj', amountHuf: o.fee });
+    const note = discountNote(o.pct, o.lang === 'en');
+    const lines = o.cups.map((c) => ({ name: c.label + note, amountHuf: c.price }));
+    if (o.fee) lines.push({ name: (o.lang === 'en' ? 'Delivery fee' : 'Kiszállítási díj') + note, amountHuf: o.fee });
     const session = await stripe.createCheckout(app, { kind: 'dl', ref: o.payerId, lines, email: o.email, lang: o.lang, description: `Bros Delivery ${o.orderId} · ${o.what}`, successUrl: o.success, cancelUrl: o.cancel, expiresAt: o.expiresAt, authorizeOnly: o.authorizeOnly });
     await d1(app).prepare('UPDATE dl_payers SET stripe_session = ? WHERE id = ?').bind(session.id, o.payerId).run();
     return session.url;
@@ -235,29 +243,33 @@ async function checkout(app: App, o: { payerId: string; orderId: string; cups: C
 }
 
 /** Inserts order + payer + cups in one batch; the order row is only written while the slot still has room. */
-async function place(app: App, v: Place) {
+async function place(app: App, v: Place, promo = true): Promise<{ orderId: string; code: string | null; checkout_url: string; url: string | null }> {
   const s = await readSettings(app), orderId = await nextId(app, 'BD'), payerId = `${orderId}-${tokenUrlsafe(6)}`, code = v.kind === 'group' ? groupCode() : null;
-  const fee = v.pickup ? 0 : feeFor(s, v.cups.length); // company: below free_from; group: the organiser carries it until the group reaches free_from
+  const pct = promo && firstOrderPct(app) && !(await d1(app).prepare(DISCOUNT_TAKEN).first()) ? firstOrderPct(app) : 0;
+  const cups = discounted(v.cups, pct);
+  const fee = off(v.pickup ? 0 : feeFor(s, v.cups.length), pct); // company: below free_from; group: the organiser carries it until the group reaches free_from
   const cutoff = v.slot ? cutoffOf(app, v.date, v.slot) : null;
   const sessionEnd = v.payBy ?? new Date(Date.now() + stripe.SESSION_MIN * 60_000), holdUntil = new Date(sessionEnd.getTime() + 2 * 60_000);
-  const capacity = v.slot ? `${CUPS_IN_SLOT} + ? <= ?` : '1 = 1';
+  // a second order racing for the discount loses it (retried below without)
+  const capacity = (v.slot ? `${CUPS_IN_SLOT} + ? <= ?` : '1 = 1') + (pct ? ` AND NOT EXISTS (${DISCOUNT_TAKEN})` : '');
   const capArgs = v.slot ? [v.date, v.slot.id, nowIso(), v.cups.length, v.slot.capacity] : [];
   const res = await d1(app).batch([
     d1(app).prepare(
-      `INSERT INTO dl_orders (id, kind, pickup, group_code, date, slot_id, rush, slot_time, cutoff_at, status, company, street, floor, note, contact_name, contact_email, contact_phone, fee_huf, recurring_id, lang, return_path, created_at)
-       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${capacity}`,
+      `INSERT INTO dl_orders (id, kind, pickup, group_code, date, slot_id, rush, slot_time, cutoff_at, status, company, street, floor, note, contact_name, contact_email, contact_phone, fee_huf, recurring_id, lang, return_path, created_at, discount_pct)
+       SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${capacity}`,
     ).bind(orderId, v.kind, v.pickup ? 1 : 0, code, v.date, v.slot?.id ?? null, v.slot ? 0 : 1, v.slot?.time ?? null, cutoff ? isoAt(cutoff) : null, v.kind === 'group' ? 'open' : 'pending',
-      v.address.company, v.address.street, v.address.floor, v.address.note || null, v.contact.name, v.contact.email, v.contact.phone, fee, v.recurringId ?? null, v.lang, v.path, nowIso(), ...capArgs),
-    payerInsert(app, { id: payerId, orderId, party: v.payer, organiser: v.kind === 'group', amount: sum(v.cups) + fee, fee, lang: v.lang, path: v.path, holdUntil }, 'EXISTS (SELECT 1 FROM dl_orders WHERE id = ?)', [orderId]),
-    ...itemInserts(app, orderId, payerId, v.cups),
+      v.address.company, v.address.street, v.address.floor, v.address.note || null, v.contact.name, v.contact.email, v.contact.phone, fee, v.recurringId ?? null, v.lang, v.path, nowIso(), pct, ...capArgs),
+    payerInsert(app, { id: payerId, orderId, party: v.payer, organiser: v.kind === 'group', amount: sum(cups) + fee, fee, lang: v.lang, path: v.path, holdUntil }, 'EXISTS (SELECT 1 FROM dl_orders WHERE id = ?)', [orderId]),
+    ...itemInserts(app, orderId, payerId, cups),
   ]);
   if (!res[0].meta.changes) {
+    if (pct) return place(app, v, false);
     const left = Math.max(0, v.slot!.capacity - ((await booked(app, v.date, v.date)).get(`${v.date}|${v.slot!.id}`) ?? 0));
     throw new ApiError(409, 'slot_full', { left });
   }
   const groupPath = `${v.path}csoport/`;
   const url = await checkout(app, {
-    payerId, orderId, cups: v.cups, fee, email: v.payer.email, lang: v.lang, expiresAt: v.payBy, authorizeOnly: !v.slot, what: `${v.date} ${v.slot?.time ?? 'rush'} · ${v.pickup ? 'elvitel' : v.address.company || v.contact.name}`,
+    payerId, orderId, cups, fee, pct, email: v.payer.email, lang: v.lang, expiresAt: v.payBy, authorizeOnly: !v.slot, what: `${v.date} ${v.slot?.time ?? 'rush'} · ${v.pickup ? 'elvitel' : v.address.company || v.contact.name}`,
     success: siteUrl(app, code ? `${groupPath}?g=${code}&paid=1&o=${await orgToken(app, orderId)}` : `${v.path}?order=${orderId}&paid=1&t=${await sign(app, `rec${orderId}`)}`),
     cancel: siteUrl(app, code ? `${groupPath}?g=${code}&cancelled=1` : `${v.path}?cancelled=1`),
   });
@@ -302,13 +314,14 @@ export async function joinGroup(app: App, code: string, b: Doc) {
   const party = checkParty(b, bad, { invoice: 'optional' });
   if (b.terms !== true) bad.push('terms');
   if (bad.length) throw invalid(bad);
-  const cups = await priceCups(app, b.items);
+  const priced = await priceCups(app, b.items);
   if (!stripe.ready(app.env)) throw new ApiError(503, 'payments_not_configured');
   await sweep(app);
   const o = await orderByCode(app, code);
   if (!o) throw new ApiError(404, 'not_found');
   if (o.status !== 'open') throw new ApiError(409, 'locked');
   const slot = await d1(app).prepare('SELECT * FROM dl_slots WHERE id = ?').bind(o.slot_id).first<Slot>();
+  const pct = o.discount_pct ?? 0, cups = discounted(priced, pct);
   const capacity = slot?.capacity ?? 0, payerId = `${o.id}-${tokenUrlsafe(6)}`, lang = langOf(b.lang), path = returnPath(b.return_path, [PATHS[1]], `${o.return_path}csoport/`);
   const res = await d1(app).batch([
     payerInsert(app, { id: payerId, orderId: o.id, party, organiser: false, amount: sum(cups), fee: 0, lang, path, holdUntil: new Date(Date.now() + stripe.HOLD_MIN * 60_000) },
@@ -320,7 +333,7 @@ export async function joinGroup(app: App, code: string, b: Doc) {
     throw new ApiError(409, 'slot_full', { left });
   }
   const url = await checkout(app, {
-    payerId, orderId: o.id, cups, fee: 0, email: party.email, lang, what: `${o.date} ${o.slot_time} · ${placeName(o)}`,
+    payerId, orderId: o.id, cups, fee: 0, pct, email: party.email, lang, what: `${o.date} ${o.slot_time} · ${placeName(o)}`,
     success: siteUrl(app, `${path}?g=${o.group_code}&paid=1`), cancel: siteUrl(app, `${path}?g=${o.group_code}&cancelled=1`),
   });
   return { checkout_url: url };
@@ -335,13 +348,13 @@ async function itemsOf(app: App, payerId: string) {
 const wantsInvoice = (p: Doc) => !!(p.zip && p.city && p.inv_street);
 const FEE_LINE = 'Kiszállítási díj';
 function invoiceOf(app: App, p: Doc, o: Doc, items: Doc[], type: szamlazz.Kind = 'szamla', extra: Partial<szamlazz.Invoice> = {}): szamlazz.Invoice {
-  const cfg = szamlazz.config(app.env), en = p.lang === 'en', grouped = new Map<string, szamlazz.Line>();
+  const cfg = szamlazz.config(app.env), en = p.lang === 'en', grouped = new Map<string, szamlazz.Line>(), note = discountNote(o.discount_pct ?? 0, false);
   for (const i of items) {
     const k = `${i.label}|${i.price_huf}`;
-    grouped.set(k, { name: i.label, quantity: (grouped.get(k)?.quantity ?? 0) + 1, grossHuf: i.price_huf, vat: cfg.dlDrinkVat });
+    grouped.set(k, { name: i.label + note, quantity: (grouped.get(k)?.quantity ?? 0) + 1, grossHuf: i.price_huf, vat: cfg.dlDrinkVat });
   }
   const lines = [...grouped.values()];
-  if (p.fee_huf > 0) lines.push({ name: FEE_LINE, quantity: 1, grossHuf: p.fee_huf, vat: cfg.dlFeeVat });
+  if (p.fee_huf > 0) lines.push({ name: FEE_LINE + note, quantity: 1, grossHuf: p.fee_huf, vat: cfg.dlFeeVat });
   const what = type === 'helyesbito' ? ['helyesbítő számla', 'A helyesbítő számlát', 'correcting invoice'] : ['számla', 'A számlát', 'invoice'];
   return {
     ref: p.id, order: p.id, type, lang: p.lang, lines, comment: `Bros Cafe · Bros Delivery ${o.id} · ${o.date} ${o.slot_time ?? 'rush'}`,
@@ -359,7 +372,7 @@ async function issueInvoice(app: App, p: Doc, o: Doc) {
 async function issueFeeCorrection(app: App, p: Doc, o: Doc) {
   return szamlazz.issueFor(app, 'dl_payers', p.id, () => {
     const inv = invoiceOf(app, p, o, [], 'helyesbito', { ref: `${p.id}-H`, refersTo: p.invoice_no });
-    return { ...inv, lines: szamlazz.correctionLines(inv.lines.filter((l) => l.name === FEE_LINE), 0, '') };
+    return { ...inv, lines: szamlazz.correctionLines(inv.lines.filter((l) => l.name.startsWith(FEE_LINE)), 0, '') };
   }, 'correction');
 }
 export async function retryInvoices(app: App) {

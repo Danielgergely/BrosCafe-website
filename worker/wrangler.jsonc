@@ -34,6 +34,7 @@
     "SEED_ON_STARTUP": "true",
     // Off 27 Nov 2026: Stripe works; Számlázz.hu refuses e-invoices (error 54, #free plan) even with NAV connected
     "BOOKINGS_OPEN": "false",
+    "DL_FIRST_ORDER_PCT": "0", // launch deal: "20" = the first Delivery order gets 20% off every line (Daniel 2026-12-02)
     "DELIVERY_RADIUS_M": "700", // shown on the page; the zone itself is whole street blocks (zone_area.ts, scripts/build_zone_map.py)
     "CAFE_TIMEZONE": "Europe/Budapest",
     "SHIFT_END": "18:00", // staff shifts (push alerts) end at this local time; a later check-in lasts until midnight
@@ -82,6 +83,7 @@
         "CUSTOMER_TOKEN_DAYS": "365",
         "SEED_ON_STARTUP": "false",
         "BOOKINGS_OPEN": "true",
+        "DL_FIRST_ORDER_PCT": "20",
         "DELIVERY_RADIUS_M": "700",
         "CAFE_TIMEZONE": "Europe/Budapest",
         "SHIFT_END": "18:00",
