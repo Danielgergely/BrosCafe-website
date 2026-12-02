@@ -2,7 +2,7 @@
 //
 // Runs in the free Scriptable app (https://scriptable.app). Setup:
 //   1. Install Scriptable, tap +, paste this whole file, name it "Bros forgalom".
-//   2. Replace PASTE-THE-KEY-HERE below with the LIVE_SALES_KEY from Coolify.
+//   2. Replace PASTE-THE-KEY-HERE below with the LIVE_SALES_KEY (a Worker secret).
 //   3. Home screen: Edit Home Screen → Edit → Add Widget → Scriptable → small
 //      or medium → then long-press the widget → Edit Widget → Script.
 //      Lock Screen: hold the Lock Screen → Customize → Lock Screen → add a

@@ -5,8 +5,8 @@ stamps as glass beads. Only cards of up to 12 stamps get v2 art; longer cards ke
 Per tier x required 0..12 x stamps 0..required (91 states) x plant variant (p0..p8 = stage, "off" = plant hidden):
 strip 1x/2x/3x (Apple) + hero (Google, rising out of the olive card class) = 18,200 files under wallet-art/v2/.
 
-    backend/.venv/bin/python worker/scripts/render_wallet_art_v2.py OUT_DIR
-    backend/.venv/bin/python worker/scripts/render_wallet_art_v2.py OUT_DIR --strip-only   # Apple strips only
+    python3 worker/scripts/render_wallet_art_v2.py OUT_DIR                 # needs Pillow
+    python3 worker/scripts/render_wallet_art_v2.py OUT_DIR --strip-only   # Apple strips only
     sh worker/scripts/upload_wallet_art_v2.sh OUT_DIR        # prod R2; must finish BEFORE the code that uses v2 ships
 """
 import json

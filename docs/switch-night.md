@@ -53,6 +53,6 @@ to 30 min). The café is closed, so that is acceptable.
 - [ ] `site/shell.js` `customer.me()`: signs out on any non-OK answer; only 401/403 should (a 5xx must keep the session).
 - [ ] Számlázz.hu (27 Nov): Stripe live works (BD-0013 paid + refunded). Invoices refused: plan (#free, Agent is an add-on), error 54 e-számla not enabled, NAV not connected (technical user via K Móni). Then reset BD-0014 `invoice_tries` and finish A7.
 - [ ] **Bookings ON** once A7 passed and the switch is stable: in `wrangler.jsonc` `"BOOKINGS_OPEN": "true"`, `sh scripts/deploy-prod.sh`.
-- [ ] Delete the export folder printed by B1 (customer data) and `wallet-art-v2` in the scratchpad.
+- [x] Delete the export folder printed by B1 (customer data) and `wallet-art-v2` in the scratchpad.
 - [ ] Commit (Daniel): code, scripts, `docs/wallet-redesign/` (the v2 render script imports its `gen3.py`).
-- [ ] Search Console sitemap; Google Business Profile + Instagram link; Coolify webhook off; VPS backup + stop (30 Nov).
+- [ ] Search Console sitemap; Google Business Profile + Instagram link; VPS backup + stop: done 2 Dec (migration-checklist, Decommission).

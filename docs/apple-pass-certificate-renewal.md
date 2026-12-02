@@ -14,7 +14,7 @@ is deployed.
 
 - The Apple Developer account (paid membership must be current — renew it first
   if it has lapsed)
-- SSH access to the server, `root@92.119.123.141`
+- Wrangler logged in to the Cloudflare account (`cd worker && npx wrangler whoami`)
 - Roughly 30 minutes
 
 ## Reference
@@ -26,7 +26,7 @@ is deployed.
 | Apple Developer portal | https://developer.apple.com/account/resources/identifiers/list/passTypeId |
 | Certificates list | https://developer.apple.com/account/resources/certificates/list |
 | Apple WWDR intermediate | https://www.apple.com/certificateauthority/ |
-| Certificates live on the server in | `/srv/broscafe/certs/` |
+| Certificates live in | Worker secrets `APPLE_CERTIFICATE`, `APPLE_PRIVATE_KEY`, `APPLE_WWDR_CERTIFICATE` (signing) + mTLS certificate bound as `APNS_CERT` in `worker/wrangler.jsonc` (pushes) |
 | Local working copies | `~/Documents/HungBros/website/wallet/apple/` |
 
 ## Steps
@@ -60,7 +60,7 @@ The WWDR intermediate in use expires December 2030, so it probably does not need
 replacing — but check, and if Apple has moved to a newer generation than G4, take
 that one instead.
 
-**4. Check the certificate and key actually match** before touching the server.
+**4. Check the certificate and key actually match** before installing them.
 These two must print the same hash:
 
 ```bash
@@ -68,26 +68,17 @@ openssl x509 -in pass-2027.pem -noout -modulus | openssl md5
 openssl rsa -in ios-private-key-2027.pem -noout -modulus | openssl md5
 ```
 
-**5. Install them.**
+**5. Install them** (from `worker/`).
 
 ```bash
-scp pass-2027.pem root@92.119.123.141:/srv/broscafe/certs/pass.pem
-scp ios-private-key-2027.pem root@92.119.123.141:/srv/broscafe/certs/ios-private-key.pem
-scp wwdr-2027.pem root@92.119.123.141:/srv/broscafe/certs/wwdr.pem
-
-ssh root@92.119.123.141 '
-  cd /srv/broscafe/certs
-  chown 10001:10001 pass.pem ios-private-key.pem wwdr.pem
-  chmod 400 ios-private-key.pem
-  chmod 444 pass.pem wwdr.pem
-'
+pbcopy < pass-2027.pem && pbpaste | npx wrangler secret put APPLE_CERTIFICATE
+pbcopy < ios-private-key-2027.pem && pbpaste | npx wrangler secret put APPLE_PRIVATE_KEY
+pbcopy < wwdr-2027.pem && pbpaste | npx wrangler secret put APPLE_WWDR_CERTIFICATE
+npx wrangler mtls-certificate upload --cert pass-2027.pem --key ios-private-key-2027.pem --name apns-2027
 ```
 
-The ownership matters: the application runs as uid 10001 and cannot read files
-owned by root.
-
-**6. Redeploy** in Coolify (https://coolify.broscafe.hu) — a **Deploy**, not a
-restart. The certificates are read at start-up.
+**6. Deploy.** Put the new mTLS `certificate_id` (printed by the upload) into `mtls_certificates` in
+`worker/wrangler.jsonc`, update the "valid until" comment, then `sh scripts/deploy-prod.sh`.
 
 **7. Confirm it worked.** Sign in at https://broscafe.hu/admin, open the Wallet
 tab, and check that Apple still reports as configured. Then add a card to a real
@@ -96,7 +87,7 @@ phone, both signing and push are working.
 
 ## If something goes wrong
 
-The old files are still on your Mac. Copy the previous `pass.pem`,
-`ios-private-key.pem` and `wwdr.pem` back to `/srv/broscafe/certs/`, fix the
-ownership as above, and redeploy. Anything issued under the old certificate keeps
+The old files are still on your Mac (and in the 2026-12-02 VPS backup in iCloud). Put the
+previous PEMs back with the same `wrangler secret put` commands, restore the old `certificate_id`
+in `wrangler.jsonc`, and redeploy. Anything issued under the old certificate keeps
 working until it actually expires.

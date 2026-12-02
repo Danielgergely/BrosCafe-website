@@ -1,5 +1,5 @@
 // The Coffee Runner simulation, and the authority on every score. Line-for-line port of backend/app/game/runner.py,
-// which is mirrored in frontend/src/features/game/runnerSim.js. Integer arithmetic only: every value stays well
+// which is mirrored in site/jatek/runnerSim.js. Integer arithmetic only: every value stays well
 // inside 2^53, and the generator is xorshift32 with `>>> 0` where Python masks with 0xFFFFFFFF.
 
 export const TICK_RATE = 60;

@@ -1,7 +1,7 @@
-// What the Python API did on every start (backend/app/main.py: _seed_admin, _seed_content_from_files) plus the
-// seeder itself (backend/app/seed.py). The cron job calls startup() once per deployed version.
-import catalogFile from '../../../backend/data/catalog.json';
-import whatsNewFile from '../../../backend/data/whats_new.json';
+// Admin sync and seeding from the data files, as the old Python API did on every start. The cron job calls
+// startup() once per deployed version.
+import catalogFile from '../../data/catalog.json';
+import whatsNewFile from '../../data/whats_new.json';
 import type { Collection, Doc } from '../db';
 import type { App } from '../http';
 import { settings } from '../config';

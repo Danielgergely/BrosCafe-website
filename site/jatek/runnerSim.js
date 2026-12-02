@@ -1,7 +1,7 @@
 /**
  * The Coffee Runner simulation.
  *
- * A line-for-line mirror of backend/app/game/runner.py, which is the authority
+ * A line-for-line mirror of worker/src/game/runner.ts, which is the authority
  * on every score: this file draws the game, that one decides what it was worth.
  * If the two ever disagree, honest players get told they cheated — so there is
  * no floating-point arithmetic anywhere here, and every shift is written the

@@ -1,5 +1,5 @@
 # Bros Cafe: project status
-Phase: 4 Build: design "Üveg" LIVE on new.broscafe.hu (prod d7544968) and the preview (e4272b8f) 2026-11-17, online booking off on prod (BOOKINGS_OPEN); next: Daniel tests on iPhone, prices/products for After Hours + Delivery, then switch broscafe.hu before 2026-12-01 per docs/migration-checklist.md
+Phase: 4 Build: design "Üveg" LIVE on broscafe.hu on Cloudflare since the switch (27 Nov 2026); online booking off on prod (BOOKINGS_OPEN) until Számlázz.hu e-invoices work. Rackforest VPS cancelled, stopped and backed up, old React/FastAPI app removed from the repo (2 Dec 2026)
 Preview: https://broscafe.gracelabs.dev (a copy of the real data; no emails, Wallet or Fruitsys from there)
 Portal: https://portal.gracelabs.dev/p/broscafe
 Domain: broscafe.hu (registrar unchanged; DNS moves to Cloudflare on switch night; owner: HungBros Kft.)

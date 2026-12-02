@@ -1,6 +1,6 @@
 # Moving broscafe.hu to Cloudflare
 
-Status: **plan, waiting for Daniel's OK** (13 Nov 2026). Nothing has changed on the live site.
+Status: **done**. broscafe.hu runs on the Worker since 27 Nov 2026; Rackforest VPS cancelled and stopped 2 Dec 2026.
 
 Goal: Bros Cafe runs on Cloudflare like Daniel's other projects (66, the portal), the Rackforest VPS can be
 retired, and **the loyalty programme carries over without a single customer noticing**: same stamps, same tiers,

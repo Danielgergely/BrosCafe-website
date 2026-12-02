@@ -3,15 +3,12 @@
 Bros Cafe website and loyalty programme. Status, decisions and open items: `PROJECT.md`. Switch plan:
 `docs/migration-checklist.md`.
 
-## Two stacks, until switch night
+## Stack
 
-- **New (this branch, `cloudflare-d`)**: static site in `site/` + Cloudflare Worker API in `worker/` (D1, R2, cron).
-  Production Worker at https://new.broscafe.hu (the old preview broscafe.gracelabs.dev is retired and redirects there)
-  (side by side; moves to broscafe.hu on switch night).
-- **Old (live broscafe.hu until the switch)**: React SPA `frontend/` + FastAPI/Mongo `backend/` on the Rackforest VPS,
-  deployed by Coolify on every push to `main`. **Never push to `main`** unless Daniel asks. Never push to the
-  `emergent` remote. `frontend/` and `backend/` stay as the rollback path until about a week after the switch;
-  `backend/data/catalog.json` and `whats_new.json` are still the seed files the Worker reads.
+- Static site in `site/` + Cloudflare Worker API in `worker/` (D1, R2, cron), live on https://broscafe.hu since the
+  switch (27 Nov 2026); new.broscafe.hu and www redirect there. Seed files: `worker/data/catalog.json`, `whats_new.json`.
+- The old React/FastAPI/Mongo app and the Rackforest VPS are gone (removed 2 Dec 2026; code in git history, final
+  server backup encrypted in iCloud `Grace Labs/Clients/broscafe/backup/`). Never push to the `emergent` remote.
 
 ## Commands
 
@@ -36,9 +33,8 @@ the export afterwards (it holds customer data).
   `customer-texts.js` holds card/account/privacy texts in both languages. Change a Hungarian string → update its key.
   Guests are addressed with "te"; groups (After Hours/Delivery headlines) with "ti".
 - **Worker** (`worker/src/`): `routes.ts` mounts `routers/*`; logic in `services/*`; `db.ts` is a small Mongo-like layer
-  over D1 (JSON docs), bookings use raw D1 tables (`migrations/`). Ported line by line from `backend/` (see
-  `worker/PORTING.md`): keep routes, status codes and `detail` strings compatible: Wallet passes and the rollback
-  React app call them. Cron (`jobs.ts`): live sales, TTL cleanups, startup/seed once per version, daily retention.
+  over D1 (JSON docs), bookings use raw D1 tables (`migrations/`). Ported line by line from the old Python `backend/` (see
+  `worker/PORTING.md`): keep routes, status codes and `detail` strings compatible: issued Wallet passes call them. Cron (`jobs.ts`): live sales, TTL cleanups, startup/seed once per version, daily retention.
 - **Facts in code**: hours in `shell.js` (`HOURS`) and worker vars; stamps only for coffees + `COFFEE_SPECIALS`
   (`services/drinks.ts`); online booking for After Hours/Delivery behind `BOOKINGS_OPEN` (off in production).
 - **Game**: the server replays every run (`worker/src/game/runner.ts`) and must match `site/jatek/runnerSim.js`
