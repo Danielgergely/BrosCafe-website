@@ -155,6 +155,8 @@
     document.body.classList.add('is-bare', 'is-embed');
     addEventListener('keydown', (e) => { if (e.key === 'Escape') window.parent.document.querySelector('.scan-pop')?.close(); }); // Esc lands in the frame
   }
+  // the counter's order screen scans through the same floating camera button
+  if (page === 'scanner' && location.pathname.startsWith('/pult/rendelesek')) scanPopup();
 
   // Admin pages: a floating camera button (bottom left) opens the counter scanner (/pult/) in a popup with the camera on.
   // A tap outside, ✕ or Esc closes it and turns the camera off. Both floating buttons fade while the page scrolls.
