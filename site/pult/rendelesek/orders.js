@@ -13,7 +13,7 @@
   const ST_PICKUP = { ...ST, out: 'Átvehető', delivered: 'Átvette' };
   const POLL_MS = 15000;
 
-  let dayOffset = 0, data = null, seen = null, was = new Map(), fresh = new Set(), busy = false, timer = 0;
+  let version = null, dayOffset = 0, data = null, seen = null, was = new Map(), fresh = new Set(), busy = false, timer = 0;
 
   // ---------- sound (shares the scanner's on/off) ----------
   let soundOn = store('bros_staff_sound') !== '0', actx = null;
@@ -65,6 +65,8 @@
     try {
       const d = await S.api(`/delivery/admin/board?date=${date}`);
       if (dateFor(dayOffset) !== date) return; // the day was switched meanwhile
+      if (d.version && version && d.version !== version) { location.reload(); return; } // a new deploy: load the new page
+      version = d.version || version;
       const orders = d.slots.flatMap((s) => s.orders);
       if (dayOffset === 0) {
         const ids = new Set(orders.map((o) => o.id));
@@ -166,6 +168,8 @@
     busy = false;
     load();
   });
+
+  $('#or-refresh').addEventListener('click', () => location.reload());
 
   $$('[data-day]').forEach((b) => b.addEventListener('click', () => {
     dayOffset = Number(b.dataset.day);

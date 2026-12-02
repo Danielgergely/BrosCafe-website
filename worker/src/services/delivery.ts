@@ -853,7 +853,8 @@ export async function board(app: App, dateParam: unknown) {
   // orders of a slot that was removed since, and rush orders, still have to be made
   const rest = orders.filter((o) => !list.some((x) => x.id === o.slot_id));
   if (rest.length) cols.push({ id: 'rush', rush: true, time: null, cutoff_min: 0, cutoff_at: null, capacity: s.rush_max, left: 0, status: 'open', drinks: rest.reduce((n, o) => n + view(o).drinks, 0), orders: rest.map(view) });
-  return { date, rush: rushOn(s), rush_until: rushOn(s) ? iso(s.rush_until) : null, slots: cols, payments_ready: stripe.ready(app.env) };
+  // version: the counter's order screen reloads itself after a deploy (a Home Screen app never does on its own)
+  return { date, rush: rushOn(s), rush_until: rushOn(s) ? iso(s.rush_until) : null, slots: cols, payments_ready: stripe.ready(app.env), version: app.env.CF_VERSION?.id ?? null };
 }
 
 export async function setStatus(app: App, id: string, status: unknown) {
