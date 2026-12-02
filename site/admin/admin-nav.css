@@ -9,6 +9,7 @@
 .ad-nav__grp[aria-current] { background: var(--btn-fill); color: var(--ivory); box-shadow: var(--st-lit); }
 .ad-nav__grp--book { margin-left: auto; background: var(--champagne, #C6A875); color: var(--espresso, #25251C); box-shadow: none; }
 .ad-nav__grp--book[aria-current] { background: var(--espresso, #25251C); color: var(--ivory); }
+.ad-nav__grp--orders { background: var(--espresso, #25251C); color: var(--ivory-hi, #FAF6EE); box-shadow: none; }
 .ad-nav__sub { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
 .ad-nav__sub a { min-height: 38px; padding: 6px 14px; background: transparent; box-shadow: none; font-weight: 560; font-size: 14px; color: var(--text-soft); }
 .ad-nav__sub a[aria-current="page"] { background: rgb(var(--espresso-rgb) / .08); color: var(--text); }

@@ -23,7 +23,7 @@
   /** { tab } on /admin/, { bookings: 'after-hours' | 'delivery' } on the bookings pages. */
   function render({ tab = null, bookings = null } = {}) {
     const group = bookings ? null : GROUPS.find((g) => g.tabs.includes(tab)) || GROUPS[0];
-    const main = GROUPS.map((g) => `<a class="ad-nav__grp" href="/admin/?tab=${g.tabs[0]}" data-tab="${g.tabs[0]}"${here(g === group, 'true')}>${esc(g.label)}</a>`).join('')
+    const main = `<a class="ad-nav__grp ad-nav__grp--orders" href="/pult/rendelesek/">${esc(L('Rendelések', 'Orders'))}</a>` + GROUPS.map((g) => `<a class="ad-nav__grp" href="/admin/?tab=${g.tabs[0]}" data-tab="${g.tabs[0]}"${here(g === group, 'true')}>${esc(g.label)}</a>`).join('')
       + `<a class="ad-nav__grp ad-nav__grp--book" href="${BOOKINGS[0].href}"${here(!!bookings, 'true')}>${esc(L('Foglalások', 'Bookings'))}</a>`;
     const sub = bookings ? BOOKINGS.map((b) => `<a href="${b.href}"${here(b.id === bookings)}>${esc(b.label)}</a>`).join('')
       : group.tabs.length > 1 ? group.tabs.map((t) => `<a href="/admin/?tab=${t}" data-tab="${t}"${here(t === tab)}>${esc(TABS[t] || t)}</a>`).join('') : '';
