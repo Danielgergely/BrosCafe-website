@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Rendelések · Bros Cafe</title>
+<meta name="description" content="A Bros Delivery rendelései a pultnak.">
+<meta name="theme-color" content="#25251C">
+<link rel="icon" href="/shared/img/mark-olive.png">
+<link rel="preload" href="/shared/fonts/fraunces-latin-full-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/shared/fonts/fraunces-latin-ext-full-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/shared/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/shared/fonts/inter-latin-ext-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="expect" href="#site-header" blocking="render">
+<script src="/i18n.js"></script>
+<link rel="stylesheet" href="/shell.css">
+<link rel="stylesheet" href="/pages.css">
+<link rel="stylesheet" href="/pult/pult.css">
+<link rel="stylesheet" href="/pult/rendelesek/orders.css">
+<script src="/glass.js" defer></script>
+</head>
+<!-- data-page "scanner": the staff chrome of /pult/ (its home-screen app, no guest tab bar) -->
+<body class="sub" data-page="scanner">
+<script src="/shell.js"></script>
+<main id="tartalom" class="st or">
+  <div class="st__bar">
+    <h1 class="st__title" data-vt="page-title">Rendelések</h1>
+    <div class="st__tools">
+      <span class="st__who" id="or-who"></span>
+      <span class="or-days" role="group" aria-label="Nap">
+        <button class="st__tool" type="button" data-day="0" aria-pressed="true">Ma</button>
+        <button class="st__tool" type="button" data-day="1" aria-pressed="false">Holnap</button>
+      </span>
+      <button class="st__tool" id="or-sound" type="button" aria-pressed="true">Hang: be</button>
+      <a class="st__tool" href="/pult/">Kártyaolvasó</a>
+    </div>
+  </div>
+
+  <p class="or-unlock" id="or-unlock" hidden><button class="sb sb--main" type="button">Koppints ide, hogy hangot adjon az új rendelésnél</button></p>
+  <p class="st__wait" id="or-wait">Betöltés…</p>
+  <p class="or-err" id="or-err" role="alert" hidden></p>
+  <div class="or-list" id="or-list"></div>
+  <p class="or-foot" id="or-foot"></p>
+
+  <!-- shift check-in = push alerts on this phone (/pult/shift.js) -->
+  <section class="sh" id="st-shift" aria-labelledby="st-shift-title" hidden>
+    <h2 class="sh__title" id="st-shift-title">Értesítések</h2>
+    <p class="sh__state" id="st-shift-state" aria-live="polite"></p>
+    <button class="sb" id="st-shift-btn" type="button"></button>
+    <p class="sh__hint" id="st-shift-hint" hidden></p>
+    <button class="sb sb--quiet" id="st-shift-test" type="button" hidden>Próbaértesítés</button>
+    <div class="sh__alerts" id="st-alerts" hidden></div>
+  </section>
+
+  <div class="st__toast" id="or-toast" role="status" aria-live="assertive" hidden></div>
+</main>
+<script src="/belepes/staff.js" defer></script>
+<script src="/pult/rendelesek/orders.js" defer></script>
+<script src="/pult/shift.js" defer></script>
+</body>
+</html>

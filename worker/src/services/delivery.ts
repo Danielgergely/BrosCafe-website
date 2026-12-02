@@ -447,7 +447,8 @@ async function notifyCounter(app: App, order: Doc) {
   const till = payers.filter((p) => !wantsInvoice(p)).map((p) => `${p.name}: ${ft(p.amount_huf - p.refund_huf)}`);
   const noInvoice = payers.filter((p) => wantsInvoice(p) && !p.invoice_no).map((p) => `${p.name}: ${p.invoice_error ?? 'folyamatban'}`);
   await mail(app, {
-    to: staffAddress(app), staff: true, subject: `Delivery ${o.id}: ${when(o)} · ${o.pickup ? 'ELVITEL' : placeName(o)} · ${items.length} ital`, title: `${o.pickup ? 'Elvitel' : 'Delivery'} · ${items.length} ital`,
+    to: staffAddress(app), staff: true, subject: `Delivery ${o.id}: ${when(o)} · ${o.pickup ? 'ELVITEL' : placeName(o)} · ${items.length} ital`,
+    push: { title: `Új rendelés ${o.id}`, body: `${when(o)} · ${items.length} ital · ${o.pickup ? 'elvitel' : 'kiszállítás'}` }, title: `${o.pickup ? 'Elvitel' : 'Delivery'} · ${items.length} ital`,
     parts: [
       deliveryHero(o, false),
       listCard('Italok', items.map(cupLine)),
@@ -603,6 +604,7 @@ async function notifyRequest(app: App, o: Doc) {
   const by = clockAt(app, o.answer_by);
   await mail(app, {
     to: staffAddress(app), staff: true, subject: `AZONNALI kérés ${o.id}: ${items.length} ital · ${placeName(o)}, válasz ${by}-ig`, title: 'Azonnali kérés',
+    push: { title: `AZONNALI kérés ${o.id}`, body: `${items.length} ital · válaszolj ${by}-ig` },
     parts: [
       hero(`Válaszolj ${by}-ig`, [placeOf(o)]),
       listCard('Italok', items.map(cupLine)),
@@ -843,7 +845,8 @@ export async function board(app: App, dateParam: unknown) {
   const items = await all(d1(app).prepare("SELECT i.* FROM dl_items i JOIN dl_payers p ON p.id = i.payer_id JOIN dl_orders o ON o.id = i.order_id WHERE o.date = ? AND p.status IN ('paid', 'authorised') ORDER BY i.id").bind(date));
   const view = (o: Doc) => {
     const cups = items.filter((i) => i.order_id === o.id).map(cupLine);
-    return { id: o.id, slot_id: o.slot_id ?? 'rush', type: o.kind, pickup: !!o.pickup, company: placeName(o), contact: [o.contact_name, o.contact_phone].filter(Boolean).join(' · '), address: o.pickup ? 'Elvitel a pultnál' : `${o.street}, ${o.floor}`, note: o.note ?? '', cups, drinks: cups.length, status: o.status, answer_by: o.answer_by ? iso(o.answer_by) : null, eta_at: o.eta_at ? iso(o.eta_at) : null };
+    return { id: o.id, slot_id: o.slot_id ?? 'rush', type: o.kind, pickup: !!o.pickup, company: placeName(o), contact: [o.contact_name, o.contact_phone].filter(Boolean).join(' · '), address: o.pickup ? 'Elvitel a pultnál' : `${o.street}, ${o.floor}`, note: o.note ?? '', cups, drinks: cups.length, status: o.status, answer_by: o.answer_by ? iso(o.answer_by) : null, eta_at: o.eta_at ? iso(o.eta_at) : null,
+      name: o.contact_name, phone: o.contact_phone ?? '', created_at: iso(o.created_at) };
   };
   const cols: Doc[] = list.map((x) => ({ ...slotInfo(app, date, x, taken, closed), orders: orders.filter((o) => o.slot_id === x.id).map(view) }));
   // orders of a slot that was removed since, and rush orders, still have to be made

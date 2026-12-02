@@ -100,6 +100,7 @@ interface Mail {
   button?: [string, string];          // the main action
   links?: [string, string][];         // quiet secondary actions (change, cancel)
   staff?: boolean;                    // internal email: no guest footer
+  push?: { title: string; body: string }; // the staff phones' notification (lock screen: no guest details); default: the subject
 }
 export const CAFE_PHONE = '+36 20 356 6754';
 export const MAP_URL = 'https://www.google.com/maps/search/?api=1&query=Bros+Cafe+Csan%C3%A1dy+u.+4%2Fb+Budapest';
@@ -187,7 +188,7 @@ export async function mail(app: App, m: Mail) {
   const sent = email.send(app, m.to, m.subject, html, textBody + linkText + (m.button ? `\n\n${m.button[0]}: ${m.button[1]}` : ''))
     .catch((e) => console.error(`email to ${m.to} failed: ${m.subject}`, e));
   // staff emails also go to the phones of whoever is on shift; Delivery opens the board, After Hours the counter page
-  const alert = m.staff && notifyStaff(app, { title: m.subject, body: textBody.replace(/\n{2,}/g, '\n').slice(0, 600), url: /After Hours/.test(m.subject) ? '/pult/' : '/admin/delivery/' });
+  const alert = m.staff && notifyStaff(app, { ...(m.push ?? { title: m.subject, body: 'Részletek a pulton.' }), url: /After Hours/.test(m.subject) ? '/pult/' : '/pult/rendelesek/' });
   await Promise.all([sent, alert]);
 }
 /** '<p><b>k:</b> v</p>' rows and the same as plain text. */
