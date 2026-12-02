@@ -110,3 +110,13 @@
   .lv-pg, .lv-t .ad-ib, .lv .ad-seg button { transition: none; }
   .lv-pg:active, .lv-t .ad-ib:active, .lv .ad-seg button:active { transform: none; }
 }
+
+/* break-even tile: opens its details (tap, Enter, long press); faint trend of the past days */
+.lv-kpi[data-be] { cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .15s; }
+.lv-kpi[data-be].is-held { transform: scale(.97); }
+.lv-kpi[data-be]:focus-visible { outline: 2px solid var(--olive); outline-offset: 2px; }
+.lv-spark { display: block; width: 100%; height: 22px; margin-top: 4px; overflow: visible; }
+.lv-spark polyline { fill: none; stroke: var(--ad-alert); stroke-opacity: .4; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.lv-spark circle { fill: var(--ad-alert); fill-opacity: .6; }
+.lv-be { display: grid; gap: 10px; }
+.lv-be__f { font: 420 22px/1.2 var(--serif); }

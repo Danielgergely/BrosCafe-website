@@ -73,18 +73,31 @@ const RECEIPTS_FOR_RATIO = 10;
 const TAKEAWAY_27_FROM = '2026-11-28';
 const ratioOf = (r: Receipts | undefined) => (r && r.count >= RECEIPTS_FOR_RATIO && r.net > 0 ? r.gross / r.net : null);
 
-/** Average gross/net of the last 20 open days since TAKEAWAY_27_FROM; null until 5 such days exist. */
+/** Gross/net of the last 20 open days since TAKEAWAY_27_FROM that had enough receipts. */
+function usualRatios(history: Doc[]): number[] {
+  return history.filter((d) => d.date >= TAKEAWAY_27_FROM).map((d) => ratioOf(d.receipts)).filter((r): r is number => r !== null).slice(-20);
+}
+
+/** Their average; null until 5 such days exist. */
 function usualRatio(history: Doc[]): number | null {
-  const ratios = history.filter((d) => d.date >= TAKEAWAY_27_FROM).map((d) => ratioOf(d.receipts)).filter((r): r is number => r !== null).slice(-20);
+  const ratios = usualRatios(history);
   return ratios.length >= 5 ? mean(ratios) : null;
 }
 
 /** Gross break-even: the net one × today's gross/net (dine-in 5% vs takeaway 27%); early in the day the usual ratio, then GROSS_PER_NET. */
-function dailyTarget(app: App, usual: number | null, today?: Receipts): number | null {
+function dailyTarget(app: App, usual: number | null, today?: Receipts): { goal: number | null; ratio: number; source: 'today' | 'usual' | 'default' } {
   const s = settings(app.env);
-  const ratio = ratioOf(today) ?? usual ?? s.gross_per_net;
+  const own = ratioOf(today);
+  const [ratio, source] = own !== null ? [own, 'today' as const] : usual !== null ? [usual, 'usual' as const] : [s.gross_per_net, 'default' as const];
   const target = pyRound(s.break_even_net_ft * ratio);
-  return target > 0 ? target : null;
+  return { goal: target > 0 ? target : null, ratio, source };
+}
+
+/** The break-even each of the last 14 days closed at (only days rung up with the 27% takeaway rate). */
+function pastTargets(app: App, history: Doc[]) {
+  const net = settings(app.env).break_even_net_ft;
+  return history.filter((d) => d.date >= TAKEAWAY_27_FROM && ratioOf(d.receipts) !== null).slice(-14)
+    .map((d) => { const ratio = ratioOf(d.receipts) as number; return { date: d.date, ratio: pyRound(ratio, 3), target: pyRound(net * ratio) }; });
 }
 
 async function syncPastDays(app: App, client: Fruitsys, today: string): Promise<void> {
@@ -230,7 +243,7 @@ async function refresh(app: App): Promise<Doc> {
     context: daytypes.context(today, s.cafe_tz),
     weather: todayWeather,
     ...comparison(past, total, now),
-    ...target(app, total, now, past, previous, receipts, usualRatio(history)),
+    ...target(app, total, now, past, previous, receipts, history),
     ...records(past, history, total),
     ...baskets(receipts, past),
     top_product: (top(products, 1)[0] ?? null),
@@ -278,13 +291,17 @@ function comparison(past: Doc[], total: number, now: Now) {
   };
 }
 
-function target(app: App, total: number, now: Now, past: Doc[], previous: Doc, receipts: Receipts, usual: number | null) {
-  const goal = dailyTarget(app, usual, receipts);
+function target(app: App, total: number, now: Now, past: Doc[], previous: Doc, receipts: Receipts, history: Doc[]) {
+  const usualList = usualRatios(history);
+  const usual = usualRatio(history);
+  const { goal, ratio, source } = dailyTarget(app, usual, receipts);
   if (!goal) return { target: null, target_progress: null, target_missing: null, target_reached_at: null, target_eta: null, projected_day: null };
+  // The break-even as it stood each hour today: it moves as the takeaway share of the receipts changes.
+  const sameDay = previous.date === now.date;
+  const targetHours: Doc = { ...(sameDay && previous.target_hours ? previous.target_hours : {}), [String(now.hour)]: goal };
 
   let reachedAt: string | null = null;
   if (total >= goal) {
-    const sameDay = previous.date === now.date;
     reachedAt = (sameDay ? previous.target_reached_at : null) || `${pad(now.hour)}:${pad(now.minute)}`;
   }
 
@@ -316,6 +333,12 @@ function target(app: App, total: number, now: Now, past: Doc[], previous: Doc, r
     target_reached_at: reachedAt,
     target_eta: eta,
     projected_day: projected,
+    target_hours: targetHours,
+    target_calc: {
+      net: settings(app.env).break_even_net_ft, ratio: pyRound(ratio, 3), source, min_receipts: RECEIPTS_FOR_RATIO,
+      receipts, usual_ratio: usual === null ? null : pyRound(usual, 3), usual_days: usualList.length,
+    },
+    target_days: pastTargets(app, history),
   };
 }
 
@@ -368,7 +391,7 @@ function week(history: Doc[], today: string, total: number) {
 function month(app: App, history: Doc[], today: string, total: number) {
   const prefix = today.slice(0, 7);
   const days: number[] = history.filter((d) => d.date.startsWith(prefix)).map((d) => d.total).concat(total ? [total] : []);
-  const goal = dailyTarget(app, usualRatio(history));
+  const goal = dailyTarget(app, usualRatio(history)).goal;
   return {
     total: days.reduce((a, b) => a + b, 0),
     open_days: days.length,

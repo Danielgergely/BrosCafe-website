@@ -238,6 +238,7 @@ button.ad-li, .ad-prod__open { cursor: pointer; border-radius: 8px; }
 .ad-line { stroke: var(--olive-dark); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
 .ad-line.usual { stroke: var(--espresso); stroke-opacity: .6; stroke-width: 1.8; stroke-dasharray: 5 4; }
 .ad-line.fc { stroke: var(--bronze); stroke-dasharray: 2 4; }
+.ad-line.be { stroke: var(--ad-alert); stroke-opacity: .35; stroke-width: 2; }
 .ad-dot { fill: var(--olive-dark); }
 .ad-dot.usual { fill: var(--text); fill-opacity: .6; }
 .ad-hline { stroke: var(--ad-alert); stroke-width: 1.5; stroke-dasharray: 6 4; }

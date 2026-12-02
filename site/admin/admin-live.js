@@ -20,7 +20,7 @@
   }
   const dayName = (d) => (BA.lang === 'hu' ? d && d.name_hu : d && d.name) || (d && d.name) || '';
   const change = (pct) => (pct == null ? '' : `<span class="${pct >= 0 ? 'ad-pos' : 'ad-neg'}">${pct >= 0 ? '▲' : '▼'} ${esc(signed(pct))}</span>`);
-  const kpi = (label, value, sub) => `<div class="lv-kpi"><span class="lv-kpi__l">${esc(label)}</span><b class="lv-kpi__v">${value}</b>${sub ? `<span class="lv-kpi__s">${sub}</span>` : ''}</div>`;
+  const kpi = (label, value, sub, attrs = '') => `<div class="lv-kpi" ${attrs}><span class="lv-kpi__l">${esc(label)}</span><b class="lv-kpi__v">${value}</b>${sub ? `<span class="lv-kpi__s">${sub}</span>` : ''}</div>`;
   const explain = (text) => `<details class="lv-how"><summary>${esc(T('admin.live.explain'))}</summary><p class="ad-small">${text}</p></details>`;
   const head = (title, extra) => `<div class="lv-head"><h3 class="ad-card__t">${esc(title)}</h3>${extra || ''}</div>`;
   /** Previous / next with "1–7 / 30". Page 0 is the newest. The ends stay focusable (aria-disabled), so the keyboard focus never drops. */
@@ -62,11 +62,50 @@
       const from = today[last]; const to = s.forecast.value; const span = rows.length - 1 - last;
       for (let i = last; i < rows.length; i += 1) fc[i] = from + ((to - from) * (i - last)) / span;
     }
+    const th = s.target_hours || {}; let be = null;
+    const beLine = rows.map((r) => { if (th[r.h] != null) be = th[r.h]; return r.h <= now ? be : null; });
     BA.chart(el, (w) => BA.cartesian(w, {
-      h: 210, xs: rows.map((r) => r.h), lines: [{ v: usual, cls: 'usual' }, { v: fc, cls: 'fc' }, { v: today, cls: '', dots: true }],
+      h: 210, xs: rows.map((r) => r.h), lines: [{ v: beLine, cls: 'be' }, { v: usual, cls: 'usual' }, { v: fc, cls: 'fc' }, { v: today, cls: '', dots: true }],
       hline: s.target ? { v: s.target, label: `${T('x.breakEvenLine')} ${ft(s.target)}` } : undefined,
-      tip: (i) => `${rows[i].h}:00–${rows[i].h + 1}:00\n${T('admin.live.series.today')}: ${today[i] == null ? '–' : ft(today[i])}\n${T('admin.live.series.usual')}: ${ft(usual[i])}`,
+      tip: (i) => `${rows[i].h}:00–${rows[i].h + 1}:00\n${T('admin.live.series.today')}: ${today[i] == null ? '–' : ft(today[i])}\n${T('admin.live.series.usual')}: ${ft(usual[i])}${beLine[i] == null ? '' : `\n${T('x.breakEvenLine')}: ${ft(beLine[i])}`}`,
     }));
+  }
+
+  /** Faint trend of the break-even: the past days' closing values, then today's. */
+  function beSpark(s) {
+    const v = [...(s.target_days || []).filter((d) => d.date < s.date).map((d) => d.target), s.target];
+    if (v.length < 2) return '';
+    const lo = Math.min(...v); const hi = Math.max(...v); const W = 100; const H = 22;
+    const pts = v.map((x, i) => `${((i / (v.length - 1)) * W).toFixed(1)},${(hi === lo ? H / 2 : 2 + (1 - (x - lo) / (hi - lo)) * (H - 4)).toFixed(1)}`);
+    return `<svg class="lv-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}"/><circle cx="${pts[pts.length - 1].split(',')[0]}" cy="${pts[pts.length - 1].split(',')[1]}" r="2"/></svg>`;
+  }
+
+  /** How today's break-even is worked out: net need × gross/net ratio, where the ratio comes from, the 5/27% mix. */
+  function beDetails(s) {
+    const c = s.target_calc; if (!c) return;
+    const r = c.receipts || { count: 0 };
+    const take = Math.round(Math.min(Math.max((c.ratio - 1.05) / 0.22, 0), 1) * 100);
+    const src = c.source === 'today' ? T('admin.live.beSourceToday', { n: r.count })
+      : T(c.source === 'usual' ? 'admin.live.beSourceUsual' : 'admin.live.beSourceDefault', { n: r.count, min: c.min_receipts, days: c.usual_days });
+    const hrs = Object.keys(s.target_hours || {}).map(Number).sort((a, b) => a - b);
+    const first = hrs.length ? s.target_hours[hrs[0]] : s.target;
+    const moved = first !== s.target ? T('admin.live.beMoved', { first: ft(first), from: `${hrs[0]}:00`, now: ft(s.target) }) : T('admin.live.beSame');
+    const rows = [...(s.target_days || []).filter((d) => d.date < s.date)].reverse().map((d) => {
+      const dine = 100 - Math.round(Math.min(Math.max((d.ratio - 1.05) / 0.22, 0), 1) * 100);
+      return `<tr><td>${esc(BA.shortDay(d.date))}</td><td class="r ad-num">${d.ratio.toLocaleString(BA.locale, { minimumFractionDigits: 3 })}</td><td class="r ad-num">${dine}%</td><td class="r ad-num">${esc(ft(d.target))}</td></tr>`;
+    }).join('');
+    BA.dialog({
+      title: T('admin.live.beTitle'),
+      html: `<div class="lv-be">
+        <p>${esc(T('admin.live.beFormula', { net: ft(c.net) }))}</p>
+        <p class="lv-be__f ad-num">${esc(ft(c.net))} × ${c.ratio.toLocaleString(BA.locale, { minimumFractionDigits: 3 })} = <b>${esc(ft(s.target))}</b></p>
+        <p class="ad-small">${esc(src)}</p>
+        <p>${esc(T('admin.live.beMix', { dine: 100 - take, take }))}</p>
+        <p class="ad-small">${esc(T('admin.live.beWhy'))}</p>
+        <p><b>${esc(moved)}</b></p>
+        ${rows ? `<h3 class="ad-card__t">${esc(T('admin.live.beDays'))}</h3><table class="ad-t"><thead><tr><th>${esc(T('admin.live.beDay'))}</th><th class="r">${esc(T('admin.live.beRatio'))}</th><th class="r">${esc(T('admin.live.beDine'))}</th><th class="r">${esc(T('admin.live.breakEven'))}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+      </div>`,
+    });
   }
 
   function forecastToday(s) {
@@ -192,7 +231,8 @@
           ${kind !== 'normal' ? `<div class="ad-banner"><p><b>${esc(T(`admin.live.dayKind.${kind}`))}${dayName(s.day) ? `: ${esc(dayName(s.day))}` : ''}</b> <span class="ad-muted">${esc(T(`admin.live.dayNote.${kind}`))}</span></p>${kind === 'unusual' ? `<button type="button" class="link" data-flag="${esc(s.date)}" data-on="1">${esc(T('admin.live.unmarkUnusual'))}</button>` : ''}</div>` : ''}
           <div class="lv-kpis">
             ${kpi(T('admin.live.today'), esc(ft(s.total)), `${change(s.diff_pct)} ${esc(T(`admin.live.vsBasis.${(s.day && s.day.basis) || 'weekday'}`, { n: s.compared_days }))}${s.record_ever || s.record_weekday ? ` <b class="ad-pos">🏆 ${esc(T(s.record_ever ? 'admin.live.recordEver' : 'admin.live.recordWeekday'))}</b>` : ''}`)}
-            ${kpi(T('admin.live.breakEven'), reached ? `✓ ${esc(s.target_reached_at)}` : esc(ft(s.target_missing)), `${esc(reached ? T('admin.live.reached') : s.target_eta ? T('admin.live.missingEta', { time: s.target_eta }) : T('admin.live.missing'))}${s.target ? `${progress(s.target_progress)}${esc(T('admin.live.breakEvenDay', { amount: ft(s.target) }))}` : ''}`)}
+            ${kpi(`${T('admin.live.breakEven')} ⓘ`, reached ? `✓ ${esc(s.target_reached_at)}` : esc(ft(s.target_missing)), `${esc(reached ? T('admin.live.reached') : s.target_eta ? T('admin.live.missingEta', { time: s.target_eta }) : T('admin.live.missing'))}${s.target ? `${progress(s.target_progress)}${esc(T('admin.live.breakEvenDay', { amount: ft(s.target) }))}${beSpark(s)}` : ''}`,
+              s.target_calc ? `data-be role="button" tabindex="0" aria-label="${esc(T('admin.live.beOpen'))}" title="${esc(T('admin.live.beHint'))}"` : '')}
             ${kpi(T('admin.live.forecast'), s.forecast ? `≈ ${esc(ft(s.forecast.value))}` : '–', s.forecast ? esc(T('admin.live.range', { low: k(s.forecast.low), high: k(s.forecast.high) })) : '')}
             ${kpi(T('admin.live.basket'), s.basket ? esc(ft(s.basket)) : '–', `${esc(T('admin.live.receipts', { n: s.receipts }))}${s.usual_basket ? ` · ${esc(T('admin.live.usualBasket', { amount: ft(s.usual_basket) }))}` : ''}`)}
             ${kpi(T('admin.live.weekTitle'), esc(ft(s.week.total)), `${change(s.week.last_week ? ((s.week.total - s.week.last_week) / s.week.last_week) * 100 : null)} ${esc(T('admin.live.vsLastWeek'))}`)}
@@ -251,7 +291,21 @@
         const [key, step] = b.dataset.pg.split(':'); const dir = Number(step);
         if (key === 'days') { dayPage += dir; paintDays(dir); } else { postPage += dir; paintPosts(dir); }
       };
+      // the break-even tile: tap, Enter or a long press. A held tile opens on release, so the lift doesn't close the sheet.
+      let hold = null; let held = false; let swallow = false;
+      const tile = () => root.querySelector('[data-be]');
+      const stopHold = () => { clearTimeout(hold); hold = null; held = false; const t = tile(); if (t) t.classList.remove('is-held'); };
+      root.onpointerdown = (e) => {
+        if (!e.target.closest('[data-be]') || !data) return;
+        const x = e.clientX; const y = e.clientY;
+        hold = setTimeout(() => { held = true; const t = tile(); if (t) t.classList.add('is-held'); }, 500);
+        root.onpointermove = (m) => { if (hold && Math.hypot(m.clientX - x, m.clientY - y) > 10) stopHold(); };
+      };
+      root.onpointerup = () => { const open = held; stopHold(); if (open) { swallow = true; beDetails(data.summary); } };
+      root.onpointercancel = stopHold;
+      root.oncontextmenu = (e) => { if (e.target.closest('[data-be]')) e.preventDefault(); };
       root.onclick = (e) => {
+        if (e.target.closest('[data-be]') && data) { if (!swallow) beDetails(data.summary); swallow = false; return; }
         const b = e.target.closest('button'); if (!b || !data) return;
         if (b.dataset.pg) { turn(b); return; }
         if (b.dataset.view) { if (view !== b.dataset.view) { view = b.dataset.view; paintChart(); } return; }
@@ -264,6 +318,7 @@
       };
       // ← → on a pager turn the page
       root.onkeydown = (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-be]') && data) { e.preventDefault(); beDetails(data.summary); return; }
         if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
         const box = e.target.closest && e.target.closest('.lv-pager'); if (!box) return;
         const b = box.querySelector(`[data-pg$=":${e.key === 'ArrowLeft' ? -1 : 1}"]`);
