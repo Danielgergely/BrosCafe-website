@@ -51,7 +51,7 @@ to 30 min). The café is closed, so that is acceptable.
 - [ ] Admin members list: redesign, mobile first (search, find a person fast; today a long unsearchable list).
 - [ ] Admin products (Étlap) list: redesign, mobile first: grouped by category, search, no horizontal scrolling.
 - [ ] `site/shell.js` `customer.me()`: signs out on any non-OK answer; only 401/403 should (a 5xx must keep the session).
-- [ ] Számlázz.hu (27 Nov): Stripe live works (BD-0013 paid + refunded). Invoices refused: plan (#free, Agent is an add-on), error 54 e-számla not enabled, NAV not connected (technical user via K Móni). Then reset BD-0014 `invoice_tries` and finish A7.
+- [ ] Számlázz.hu (27 Nov): Stripe live works (BD-0013 paid + refunded). Invoices refused: plan (#free, Agent is an add-on), error 54 e-számla not enabled, NAV not connected (technical user via K Móni). 2 Dec: Számlázz.hu says Agent invoicing needs the **Basic plan**; NAV connection should be live (Daniel). Then reset BD-0014 `invoice_tries` and finish A7.
 - [ ] **Bookings ON** once A7 passed and the switch is stable: in `wrangler.jsonc` `"BOOKINGS_OPEN": "true"`, `sh scripts/deploy-prod.sh`.
 - [x] Delete the export folder printed by B1 (customer data) and `wallet-art-v2` in the scratchpad.
 - [ ] Commit (Daniel): code, scripts, `docs/wallet-redesign/` (the v2 render script imports its `gen3.py`).
