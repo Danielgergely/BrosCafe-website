@@ -1026,7 +1026,7 @@
     if (!B.staff) return;
     await B.staff.guard(); // the board is counter work; saving settings and cancelling need the admin role
     const root = $('#dl-admin'), live = $('#dla-live');
-    const ST = ['new', 'making', 'out', 'delivered'], ST_HU = { requested: 'kérés', new: 'új', making: 'készül', out: 'úton', delivered: 'kézbesítve' };
+    const ST = ['new', 'making', 'out', 'delivered'], ST_HU = { cancelled: 'lemondva', requested: 'kérés', new: 'új', making: 'készül', out: 'úton', delivered: 'kézbesítve' };
     const NEXT = { new: 'Elkezdem készíteni', making: 'Elindultam vele', out: 'Kézbesítve' }, NEXT_PICKUP = { making: 'Kész, átveheti', out: 'Átvette' }; // pickup: 'out' = ready at the counter
     const pill = (st, pick) => `<span class="dla__pill" data-st="${esc(st)}">${t(pick && st === 'out' ? 'átvehető' : pick && st === 'delivered' ? 'átvette' : ST_HU[st] || st)}</span>`;
     const openIds = new Set();

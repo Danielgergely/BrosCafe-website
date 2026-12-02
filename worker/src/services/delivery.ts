@@ -841,8 +841,9 @@ export async function board(app: App, dateParam: unknown) {
   await sweep(app);
   const date = validDate(dateParam) ? dateParam : today(app).date;
   const [s, list, taken, closed] = await Promise.all([readSettings(app), activeSlots(app), booked(app, date, date), closedSlots(app, date, date)]);
-  const orders = await all(d1(app).prepare(`SELECT * FROM dl_orders WHERE date = ? AND status IN ('requested', 'new', 'making', 'out', 'delivered') ORDER BY created_at`).bind(date));
-  const items = await all(d1(app).prepare("SELECT i.* FROM dl_items i JOIN dl_payers p ON p.id = i.payer_id JOIN dl_orders o ON o.id = i.order_id WHERE o.date = ? AND p.status IN ('paid', 'authorised') ORDER BY i.id").bind(date));
+  const orders = await all(d1(app).prepare(`SELECT * FROM dl_orders o WHERE date = ? AND (status IN ('requested', 'new', 'making', 'out', 'delivered')
+    OR (status = 'cancelled' AND EXISTS (SELECT 1 FROM dl_payers p WHERE p.order_id = o.id AND p.status IN ('paid', 'refunded')))) ORDER BY created_at`).bind(date));
+  const items = await all(d1(app).prepare("SELECT i.* FROM dl_items i JOIN dl_payers p ON p.id = i.payer_id JOIN dl_orders o ON o.id = i.order_id WHERE o.date = ? AND (p.status IN ('paid', 'authorised') OR (o.status = 'cancelled' AND p.status = 'refunded')) ORDER BY i.id").bind(date));
   const view = (o: Doc) => {
     const cups = items.filter((i) => i.order_id === o.id).map(cupLine);
     return { id: o.id, slot_id: o.slot_id ?? 'rush', type: o.kind, pickup: !!o.pickup, company: placeName(o), contact: [o.contact_name, o.contact_phone].filter(Boolean).join(' · '), address: o.pickup ? 'Elvitel a pultnál' : `${o.street}, ${o.floor}`, note: o.note ?? '', cups, drinks: cups.length, status: o.status, answer_by: o.answer_by ? iso(o.answer_by) : null, eta_at: o.eta_at ? iso(o.eta_at) : null,

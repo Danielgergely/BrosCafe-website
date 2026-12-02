@@ -9,11 +9,11 @@
   const NEXT = { new: 'Elkezdem készíteni', making: 'Elindultam vele', out: 'Kézbesítve' };
   const NEXT_PICKUP = { new: 'Elkezdem készíteni', making: 'Kész, átveheti', out: 'Átvette' };
   const AFTER = { new: 'making', making: 'out', out: 'delivered' };
-  const ST = { requested: 'Kérés', new: 'Új', making: 'Készül', out: 'Úton', delivered: 'Kész' };
+  const ST = { requested: 'Kérés', new: 'Új', making: 'Készül', out: 'Úton', delivered: 'Kész', cancelled: 'Lemondva' };
   const ST_PICKUP = { ...ST, out: 'Átvehető', delivered: 'Átvette' };
   const POLL_MS = 15000;
 
-  let dayOffset = 0, data = null, seen = null, fresh = new Set(), busy = false, timer = 0;
+  let dayOffset = 0, data = null, seen = null, was = new Map(), fresh = new Set(), busy = false, timer = 0;
 
   // ---------- sound (shares the scanner's on/off) ----------
   let soundOn = store('bros_staff_sound') !== '0', actx = null;
@@ -68,8 +68,14 @@
       const orders = d.slots.flatMap((s) => s.orders);
       if (dayOffset === 0) {
         const ids = new Set(orders.map((o) => o.id));
-        if (seen) { const added = orders.filter((o) => !seen.has(o.id)); added.forEach((o) => fresh.add(o.id)); if (added.length) { ding(); say(added.length === 1 ? t('Új rendelés: {id}', { id: added[0].id }) : t('{n} új rendelés', { n: added.length })); } }
-        seen = ids;
+        if (seen) {
+          const added = orders.filter((o) => !seen.has(o.id) && o.status !== 'cancelled');
+          const gone = orders.filter((o) => o.status === 'cancelled' && was.has(o.id) && was.get(o.id) !== 'cancelled');
+          added.forEach((o) => fresh.add(o.id)); gone.forEach((o) => fresh.delete(o.id));
+          if (gone.length) { ding(); say(t('LEMONDVA: {ids}. Ne készítsétek el.', { ids: gone.map((o) => o.id).join(', ') }), 'err'); }
+          else if (added.length) { ding(); say(added.length === 1 ? t('Új rendelés: {id}', { id: added[0].id }) : t('{n} új rendelés', { n: added.length })); }
+        }
+        seen = ids; was = new Map(orders.map((o) => [o.id, o.status]));
       }
       data = d; errEl.hidden = true;
       render();
@@ -96,7 +102,9 @@
     } else if (AFTER[o.status]) {
       action = `<button class="sb sb--main sb--xl" type="button" data-next="${AFTER[o.status]}">${t((pick ? NEXT_PICKUP : NEXT)[o.status])}</button>`;
     }
-    return `<article class="or-card${fresh.has(o.id) ? ' is-new' : ''}${open ? '' : ' is-done'}" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
+    const off = o.status === 'cancelled';
+    return `<article class="or-card${fresh.has(o.id) ? ' is-new' : ''}${open && !off ? '' : ' is-done'}${off ? ' is-cancelled' : ''}" data-id="${esc(o.id)}" data-status="${esc(o.status)}">
+      ${off ? `<p class="or-cancel">${t('LEMONDVA · ne készítsétek el, a vendég visszakapta a pénzét')}</p>` : ''}
       <header class="or-head">
         <span class="or-when">${esc(when)}</span>
         <span class="or-type${pick ? ' or-type--pick' : ''}">${esc(type)}</span>
@@ -116,12 +124,16 @@
   function render() {
     const slots = data.slots.filter((s) => s.orders.length);
     const isOpen = (o) => o.status !== 'delivered';
+    const live = (o) => o.status !== 'cancelled';
     const open = [], done = [];
     // asap requests and rush orders first, then the slots by time
     const ordered = [...slots.filter((s) => s.id === 'rush'), ...slots.filter((s) => s.id !== 'rush').sort((a, b) => (a.time || '').localeCompare(b.time || ''))];
     ordered.forEach((s) => {
       const rows = s.orders.filter(isOpen).sort((a, b) => (a.status === 'requested' ? -1 : 0) - (b.status === 'requested' ? -1 : 0));
-      if (rows.length) open.push(`<section class="or-slot"><h2 class="or-slot__head">${s.id === 'rush' ? t('Azonnali') : esc(hm(s.time))} <small>${t('{n} rendelés · {d} ital', { n: rows.length, d: rows.reduce((n, o) => n + o.drinks, 0) })}</small></h2>${rows.map((o) => card(o, s)).join('')}</section>`);
+      // cancelled orders stay in their slot, last, so whoever started one sees it
+      rows.sort((a, b) => !live(a) - !live(b));
+      const act = rows.filter(live);
+      if (rows.length) open.push(`<section class="or-slot"><h2 class="or-slot__head">${s.id === 'rush' ? t('Azonnali') : esc(hm(s.time))} <small>${t('{n} rendelés · {d} ital', { n: act.length, d: act.reduce((n, o) => n + o.drinks, 0) })}</small></h2>${rows.map((o) => card(o, s)).join('')}</section>`);
       s.orders.filter((o) => !isOpen(o)).forEach((o) => done.push(card(o, s)));
     });
     const day = dayOffset ? t('Holnapra') : t('Mára');
