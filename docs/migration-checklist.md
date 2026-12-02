@@ -255,9 +255,9 @@ Total about 6–7 agent days, 18–26 Nov.
 - [x] 21 Nov [agent] Disable Coolify's auto-deploy webhook for the repo, so a push to `main` no longer matters.
 - [x] 27 Nov [Daniel] If switch A has been stable since 21 Nov: submit the cancellation for 30 Nov.
 - [x] 29 Nov [Daniel + agent] Final backup off the server: last `mongodump`, `/data/media`, `/srv/broscafe/certs`, the Coolify environment, the nightly backup folder. One encrypted archive in iCloud `Grace Labs/Clients/broscafe/backup/` and one offline copy; it holds customer data, so delete it after 12 months.
-- [ ] 30 Nov [Daniel] ~~Stop the VPS~~ (done 2 Dec); delete the `coolify` DNS record; remove the server's SSH key and deploy key from GitHub.
+- [x] 30 Nov [Daniel] Stop the VPS; delete the `coolify` DNS record; remove the server's SSH key and deploy key from GitHub.
 - [x] 30 Nov [agent] `PROJECT.md` and `docs/cloudflare-migration.md` marked done.
-- Done 2 Dec: cancelled (Daniel); backup `rackforest-vps-final-2026-12-02.tar.gpg` (password in the macOS Keychain); all containers stopped, backup timer off; `frontend/`, `backend/` and the switch scripts removed from the repo. Left for Daniel: the `coolify` DNS record, the Coolify GitHub App, an offline copy of the backup.
+- Done 2 Dec: cancelled (Daniel); backup `rackforest-vps-final-2026-12-02.tar.gpg` (password in the macOS Keychain); all containers stopped, backup timer off; `frontend/`, `backend/` and the switch scripts removed from the repo. `coolify` DNS record deleted and Coolify GitHub App removed (Daniel); no offline copy (Daniel: not needed).
 
 ### Bookings go live: Stripe + Számlázz.hu (after cut-over B, before the first bookable evening 1 Dec)
 
