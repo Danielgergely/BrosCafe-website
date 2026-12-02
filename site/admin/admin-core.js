@@ -27,7 +27,7 @@
   // ---------- formats ----------
   const nf = new Intl.NumberFormat('hu-HU');
   BA.ft = (n) => (n == null || Number.isNaN(Number(n)) ? '' : `${nf.format(Math.round(Number(n)))} Ft`);
-  BA.k = (n) => (n == null ? '–' : `${Math.round(n / 1000)}k`);
+  BA.k = (n) => (n == null ? '–' : `${(n / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 })}k`);
   BA.num = (n) => (n == null ? '–' : typeof n === 'string' ? n : nf.format(n));
   BA.pct = (n) => (n == null ? '–' : `${nf.format(n)}%`);
   BA.signed = (n, digits = 1) => (n == null ? '–' : `${n >= 0 ? '+' : ''}${n.toLocaleString('hu-HU', { maximumFractionDigits: digits })}%`);
@@ -169,11 +169,10 @@
     el.addEventListener('pointerleave', () => { tip.hidden = true; });
   };
 
-  /** Top of the axis so that four equal steps land on round numbers. */
-  const niceMax = (m) => {
-    if (!(m > 0)) return 4;
-    const raw = m / 4; const p = 10 ** Math.floor(Math.log10(raw)); const f = raw / p;
-    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p * 4;
+  /** Round grid step giving at most five lines below the axis top. */
+  const gridStep = (max) => {
+    const p = 10 ** Math.floor(Math.log10(max / 5));
+    return [1, 2, 5, 10].map((f) => f * p).find((st) => max / st <= 5);
   };
   /**
    * Cartesian chart. xs: labels. bars: [{ v: [..], cls, cell: (i) => cls }] (grouped). lines: [{ v: [..], cls, dots }].
@@ -183,12 +182,12 @@
     const m = { t: 10, r: 10, b: 26, l: 40 };
     const iw = w - m.l - m.r; const ih = h - m.t - m.b; const n = xs.length;
     const all = [...bars.flatMap((b) => b.v), ...lines.flatMap((l) => l.v), hline ? hline.v : 0].filter((v) => v != null);
-    const max = niceMax(Math.max(0, ...all) * 1.04);
+    const max = Math.max(0, ...all) * 1.1 || 4; // highest value + 10%, so differences stay visible
+    const step = gridStep(max);
     const y = (v) => m.t + ih - (v / max) * ih;
     const band = iw / Math.max(n, 1);
     let s = `<svg class="ad-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="img">`;
-    for (let g = 0; g <= 4; g += 1) {
-      const gv = (max / 4) * g;
+    for (let gv = 0; gv <= max; gv += step) {
       s += `<line class="ad-grid" x1="${m.l}" x2="${w - m.r}" y1="${y(gv)}" y2="${y(gv)}"/><text class="ad-ax" x="${m.l - 6}" y="${y(gv) + 4}" text-anchor="end">${esc(yFmt(gv))}</text>`;
     }
     xs.forEach((lab, i) => { if (i % xEvery === 0) s += `<text class="ad-ax" x="${m.l + band * (i + 0.5)}" y="${h - 8}" text-anchor="middle">${esc(lab)}</text>`; });
