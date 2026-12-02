@@ -64,6 +64,26 @@ export function priceKey(...parts: unknown[]): string {
 type Params = Record<string, string | number>;
 const form = (data: Params) => new URLSearchParams(Object.entries(data).map(([k, v]) => [k, String(v)]));
 
+export type VatRate = '5' | '18' | '27';
+
+/**
+ * Gross per VAT rate from the report's VAT grid. Its columns (O0 gross / OO0 net, …) change order and labels from day to
+ * day, so each column's rate is read from its own gross/net.
+ */
+function byRate(html: string): Record<VatRate, number> {
+  const out: Record<VatRate, number> = { '5': 0, '18': 0, '27': 0 };
+  const m = /\$\("#afabontgrid"\)\.kendoGrid\(\{\s*dataSource:\s*\{\s*data\s*:\s*(\[.*?\])\s*,/s.exec(html);
+  for (const row of m ? (JSON.parse(m[1]) as Record<string, unknown>[]) : []) {
+    for (const key of Object.keys(row).filter((k) => /^O\d+$/.test(k))) {
+      const gross = number(row[key]), net = number(row[`O${key}`]);
+      if (!gross || !net) continue;
+      const q = gross / net;
+      out[q > 1.22 ? '27' : q > 1.12 ? '18' : '5'] += gross;
+    }
+  }
+  return out;
+}
+
 export class Fruitsys {
   private cookies = new Map<string, string>();
   constructor(private user: string, private password: string) {}
@@ -152,17 +172,18 @@ export class Fruitsys {
     return hours;
   }
 
-  /** Receipts for one workday: {count, gross, net}, read from the table the turnover report embeds in its page. */
-  async receipts(workdayId: string): Promise<{ count: number; gross: number; net: number }> {
+  /** Receipts for one workday: {count, gross, net} and gross per VAT rate, read from the tables the turnover report embeds. */
+  async receipts(workdayId: string): Promise<{ count: number; gross: number; net: number; by_rate: Record<VatRate, number> }> {
     const res = await this.request('POST', 'stat_forgalom.php', {
       data: { workday1: workdayId, workday2: workdayId, idoszakkuld: '-1', mnvalasztegyeb: '', tipus: '', asztal: '', munkanaponk: '' },
     });
     raiseForStatus(res, 'stat_forgalom.php');
-    const match = /var griddata = (\[.*?\]);/.exec(await res.text());
+    const html = await res.text();
+    const match = /var griddata = (\[.*?\]);/.exec(html);
     const rows: any[] = match ? JSON.parse(match[1]) : [];
     const dicts = rows.filter((r) => r !== null && typeof r === 'object' && !Array.isArray(r));
     const total = (key: string) => dicts.reduce((s, r) => s + number(r[key]), 0);
-    return { count: total('nysz'), gross: total('szamla_vegosszeg'), net: total('netto') };
+    return { count: total('nysz'), gross: total('szamla_vegosszeg'), net: total('netto'), by_rate: byRate(html) };
   }
 
   /** What sold on one workday: [{name, unit, count, gross}]; gross is 0 when Fruitsys withholds amounts from this user. */

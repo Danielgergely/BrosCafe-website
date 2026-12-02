@@ -80,19 +80,29 @@
     return `<svg class="lv-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts.join(' ')}"/><circle cx="${pts[pts.length - 1].split(',')[0]}" cy="${pts[pts.length - 1].split(',')[1]}" r="2"/></svg>`;
   }
 
+  /** Gross shares per VAT rate in whole %, or null when the till gave no split. */
+  const shares = (b) => {
+    const all = b ? (b['5'] || 0) + (b['18'] || 0) + (b['27'] || 0) : 0;
+    if (!all) return null;
+    const t27 = Math.round((b['27'] / all) * 100); const t18 = Math.round((b['18'] / all) * 100);
+    return { dine: 100 - t27 - t18, t27, t18 };
+  };
+
   /** How today's break-even is worked out: net need × gross/net ratio, where the ratio comes from, the 5/27% mix. */
   function beDetails(s) {
     const c = s.target_calc; if (!c) return;
     const r = c.receipts || { count: 0 };
     const take = Math.round(Math.min(Math.max((c.ratio - 1.05) / 0.22, 0), 1) * 100);
+    const split = shares(r.by_rate);
     const src = c.source === 'today' ? T('admin.live.beSourceToday', { n: r.count })
       : T(c.source === 'usual' ? 'admin.live.beSourceUsual' : 'admin.live.beSourceDefault', { n: r.count, min: c.min_receipts, days: c.usual_days });
     const hrs = Object.keys(s.target_hours || {}).map(Number).sort((a, b) => a - b);
     const first = hrs.length ? s.target_hours[hrs[0]] : s.target;
     const moved = first !== s.target ? T('admin.live.beMoved', { first: ft(first), from: `${hrs[0]}:00`, now: ft(s.target) }) : T('admin.live.beSame');
     const rows = [...(s.target_days || []).filter((d) => d.date < s.date)].reverse().map((d) => {
-      const dine = 100 - Math.round(Math.min(Math.max((d.ratio - 1.05) / 0.22, 0), 1) * 100);
-      return `<tr><td>${esc(BA.shortDay(d.date))}</td><td class="r ad-num">${d.ratio.toLocaleString(BA.locale, { minimumFractionDigits: 3 })}</td><td class="r ad-num">${dine}%</td><td class="r ad-num">${esc(ft(d.target))}</td></tr>`;
+      const sp = shares(d.by_rate);
+      const take = sp ? `${sp.t27 + sp.t18}%` : `≈ ${Math.round(Math.min(Math.max((d.ratio - 1.05) / 0.22, 0), 1) * 100)}%`;
+      return `<tr><td>${esc(BA.shortDay(d.date))}</td><td class="r ad-num">${d.ratio.toLocaleString(BA.locale, { minimumFractionDigits: 3 })}</td><td class="r ad-num">${take}</td><td class="r ad-num">${esc(ft(d.target))}</td></tr>`;
     }).join('');
     BA.dialog({
       title: T('admin.live.beTitle'),
@@ -100,10 +110,10 @@
         <p>${esc(T('admin.live.beFormula', { net: ft(c.net) }))}</p>
         <p class="lv-be__f ad-num">${esc(ft(c.net))} × ${c.ratio.toLocaleString(BA.locale, { minimumFractionDigits: 3 })} = <b>${esc(ft(s.target))}</b></p>
         <p class="ad-small">${esc(src)}</p>
-        <p>${esc(T('admin.live.beMix', { dine: 100 - take, take }))}</p>
+        <p>${esc(split ? T('admin.live.beSplit', split) : T('admin.live.beMix', { dine: 100 - take, take }))}</p>
         <p class="ad-small">${esc(T('admin.live.beWhy'))}</p>
         <p><b>${esc(moved)}</b></p>
-        ${rows ? `<h3 class="ad-card__t">${esc(T('admin.live.beDays'))}</h3><table class="ad-t"><thead><tr><th>${esc(T('admin.live.beDay'))}</th><th class="r">${esc(T('admin.live.beRatio'))}</th><th class="r">${esc(T('admin.live.beDine'))}</th><th class="r">${esc(T('admin.live.breakEven'))}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+        ${rows ? `<h3 class="ad-card__t">${esc(T('admin.live.beDays'))}</h3><table class="ad-t"><thead><tr><th>${esc(T('admin.live.beDay'))}</th><th class="r">${esc(T('admin.live.beRatio'))}</th><th class="r">${esc(T('admin.live.beTake'))}</th><th class="r">${esc(T('admin.live.breakEven'))}</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
       </div>`,
     });
   }

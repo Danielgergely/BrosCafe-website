@@ -67,7 +67,7 @@ function* monthsBack(today: string, count: number): Generator<[number, number]> 
   }
 }
 
-type Receipts = { count: number; gross: number; net: number };
+type Receipts = { count: number; gross: number; net: number; by_rate?: Record<string, number> };
 const RECEIPTS_FOR_RATIO = 10;
 // Takeaways rung up at 27% from this day; earlier days (all 5%) would pull the usual ratio down.
 const TAKEAWAY_27_FROM = '2026-11-28';
@@ -97,7 +97,7 @@ function dailyTarget(app: App, usual: number | null, today?: Receipts): { goal: 
 function pastTargets(app: App, history: Doc[]) {
   const net = settings(app.env).break_even_net_ft;
   return history.filter((d) => d.date >= TAKEAWAY_27_FROM && ratioOf(d.receipts) !== null).slice(-14)
-    .map((d) => { const ratio = ratioOf(d.receipts) as number; return { date: d.date, ratio: pyRound(ratio, 3), target: pyRound(net * ratio) }; });
+    .map((d) => { const ratio = ratioOf(d.receipts) as number; return { date: d.date, ratio: pyRound(ratio, 3), target: pyRound(net * ratio), by_rate: d.receipts.by_rate ?? null }; });
 }
 
 async function syncPastDays(app: App, client: Fruitsys, today: string): Promise<void> {
@@ -124,7 +124,7 @@ async function syncPastDays(app: App, client: Fruitsys, today: string): Promise<
     }
   }
   for (const [day, doc] of known) {
-    if (truthy(doc.workday_id) && !('receipts' in doc)) {
+    if (truthy(doc.workday_id) && (!('receipts' in doc) || (day >= TAKEAWAY_27_FROM && !doc.receipts?.by_rate))) {
       await app.db.sales_days.updateOne({ date: day }, { $set: { receipts: await client.receipts(doc.workday_id) } });
     }
   }
@@ -190,13 +190,14 @@ type Product = { count: number; gross: number };
 async function fetchToday(client: Fruitsys, today: string) {
   const hours = new Map<number, number>();
   let sold: { name: string; unit: string; count: number; gross: number }[] = [];
-  const receipts: Receipts = { count: 0, gross: 0, net: 0 };
+  const receipts: Receipts = { count: 0, gross: 0, net: 0, by_rate: { '5': 0, '18': 0, '27': 0 } };
   for (const workday of await client.workdays(Number(today.slice(0, 4)), Number(today.slice(5, 7)))) {
     if (workday.opened_at.slice(0, 10) !== today) continue;
     for (const [hour, amount] of await client.hourly(workday.id)) hours.set(hour, (hours.get(hour) ?? 0) + amount);
     sold = sold.concat(await client.products(workday.id));
     const r = await client.receipts(workday.id);
-    for (const key of Object.keys(r) as (keyof typeof r)[]) receipts[key] += r[key];
+    receipts.count += r.count; receipts.gross += r.gross; receipts.net += r.net;
+    for (const [rate, gross] of Object.entries(r.by_rate)) receipts.by_rate![rate] = (receipts.by_rate![rate] ?? 0) + gross;
   }
   // Some Fruitsys users get the counts but not the amounts: then revenue is the count at the till's list price.
   const estimated = sold.some((p) => p.count) && !sold.some((p) => p.gross);
