@@ -330,6 +330,8 @@ html:has(.sheet[open]) { overflow: hidden; }
 .end__end { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; margin-top: 22px; padding-top: 12px; border-top: 1px solid rgb(var(--ivory-rgb) / .12); font-size: 14px; color: var(--taupe); }
 .end__end span:first-child { margin-right: auto; }
 .end__hours span { display: block; }
+.end__badge a { min-height: 36px; margin-top: 6px; }
+.end__badge img { display: block; height: 32px; width: auto; opacity: .9; }
 /* phones: no page list (the tab bar and "Több" have it), the hours on one run */
 @media (max-width: 760px) {
   .end__grid { grid-template-columns: minmax(0, 1fr); gap: 16px; } .end__brand { display: flex; align-items: center; gap: 16px; } .end__logo { width: 52px; } .end__tag { margin: 0; font-size: 21px; }
@@ -337,7 +339,7 @@ html:has(.sheet[open]) { overflow: hidden; }
   .end__hours span { display: inline; }
   .end__hours span + span::before { content: "· "; }
   .end__facts br { display: none; }
-  .end__facts p:last-child { display: flex; flex-wrap: wrap; gap: 0 22px; }
+  .end__facts p:nth-last-child(2) { display: flex; flex-wrap: wrap; gap: 0 22px; }
   .end__facts p + p { margin-top: 0; }
   .end__end { margin-top: 10px; }
 }
