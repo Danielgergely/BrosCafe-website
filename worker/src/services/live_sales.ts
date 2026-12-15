@@ -8,6 +8,7 @@ import { settings } from '../config';
 import type { Doc } from '../db';
 import type { App } from '../http';
 import { localParts } from '../util';
+import { compare, type SalesDay } from './compare';
 import * as daytypes from './daytypes';
 import { addDays, utcOffsetMinutes, weekdayOf } from './daytypes';
 import * as forecasts from './forecasts';
@@ -458,6 +459,17 @@ async function forecastsFor(app: App, history: Doc[], today: string, now: Now, h
   return { forecast: current, checkpoints: todayDoc.checkpoints };
 }
 
+/** Every stored open day plus today as the summary has it, for the comparison chart. */
+async function comparePeriods(app: App, summary: Doc | null, unusual: Map<string, string>) {
+  if (!summary) return null;
+  const day = (date: string, d: Doc, receipts: number): SalesDay => ({ date, hours: d.hours ?? {}, total: d.total ?? 0, receipts, ...daytypes.dayInfo(date, unusual) });
+  const stored = await app.db.sales_days.find({ date: { $lt: summary.date } }, { sort: [['date', 1]], projection: { date: 1, hours: 1, total: 1, receipts: 1 } });
+  const days = stored.map((d) => day(d.date, d, d.receipts?.count ?? 0)).concat(day(summary.date, summary, summary.receipts ?? 0))
+    .filter((d) => !CLOSED_WEEKDAYS.has(weekdayOf(d.date)));
+  const at = localParts(new Date(summary.updated_at), settings(app.env).cafe_tz);
+  return compare(days, summary.date, { hour: at.hour, minute: at.minute });
+}
+
 /** The summary plus the forecast scorecard, for the admin dashboard. */
 export async function dashboard(app: App) {
   const tz = settings(app.env).cafe_tz;
@@ -502,7 +514,7 @@ export async function dashboard(app: App) {
       within_range: scored.filter((h) => h.checkpoints[String(cp)].low <= h.actual && h.actual <= h.checkpoints[String(cp)].high).length,
     };
   }
-  return { summary, forecast_history: history, accuracy, posts: await postEffects(app, summary, unusual) };
+  return { summary, forecast_history: history, accuracy, posts: await postEffects(app, summary, unusual), compare: await comparePeriods(app, summary, unusual) };
 }
 
 function pollingTime(now: Now): boolean {
