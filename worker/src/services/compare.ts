@@ -4,7 +4,9 @@ import type { Doc } from '../db';
 import { addDays, NORMAL, weekdayOf } from './daytypes';
 import { pyRound, takenBy } from './forecasts';
 
-export interface SalesDay { date: string; hours: Record<string, number>; total: number; receipts: number; kind: string; name: string | null; name_hu: string | null }
+/** [minute of the day it was paid, amount] */
+export type ReceiptTime = [number, number];
+export interface SalesDay { date: string; hours: Record<string, number>; total: number; receipts: number; kind: string; name: string | null; name_hu: string | null; times?: ReceiptTime[] }
 interface Cut { hour: number; minute: number }
 interface Sum { gross: number; receipts: number; days: number }
 
@@ -12,9 +14,13 @@ const DAYS_BACK = 7;
 const WEEKS = 8;
 const MONTHS = 6;
 
-/** A day up to the cut. Receipts are only stored per day, so a cut day's count is its share of the takings. */
+/** A day up to the cut, from its receipts; while a day's receipt times are not fetched yet, estimated from the hours. */
 function part(day: SalesDay, cut?: Cut): { gross: number; receipts: number } {
   if (!cut || !day.total) return { gross: day.total, receipts: day.receipts };
+  if (day.times?.length) {
+    const paid = day.times.filter(([minute]) => minute <= cut.hour * 60 + cut.minute);
+    return { gross: paid.reduce((a, [, amount]) => a + amount, 0), receipts: paid.length };
+  }
   const gross = takenBy(day.hours, cut.hour, cut.minute);
   return { gross, receipts: (day.receipts * gross) / day.total };
 }

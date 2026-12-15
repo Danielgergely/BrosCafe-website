@@ -8,12 +8,12 @@ import { settings } from '../config';
 import type { Doc } from '../db';
 import type { App } from '../http';
 import { localParts } from '../util';
-import { compare, type SalesDay } from './compare';
+import { compare, type ReceiptTime, type SalesDay } from './compare';
 import * as daytypes from './daytypes';
 import { addDays, utcOffsetMinutes, weekdayOf } from './daytypes';
 import * as forecasts from './forecasts';
 import { mean, pyRound, takenBy, truthy } from './forecasts';
-import { Fruitsys, isExpectedError, priceKey, type Order } from './fruitsys';
+import { Fruitsys, isExpectedError, priceKey, withoutUnit, type Order } from './fruitsys';
 import * as posts from './posts';
 import * as weather from './weather';
 
@@ -24,6 +24,7 @@ const BACKFILL_MONTHS = 24;
 const FRESH_AFTER_SECONDS = 60;
 const HISTORY_DAYS = 30;
 const WEATHER_EVERY_SECONDS = 3600;
+const RECEIPT_DAYS_PER_RUN = 20;
 
 let lock: Promise<unknown> = Promise.resolve();
 let lastRefresh = -Infinity; // ms, this isolate
@@ -131,6 +132,39 @@ async function syncPastDays(app: App, client: Fruitsys, today: string): Promise<
   }
 }
 
+/** Time and amount of every receipt (nothing else) for the stored days without them, newest first, a few days per run. */
+async function syncReceiptTimes(app: App, client: Fruitsys): Promise<void> {
+  const missing = (await app.db.sales_days.find({ receipt_times: { $exists: false } }, { sort: [['date', -1]], projection: { date: 1, workday_id: 1 } })).filter((d) => truthy(d.workday_id));
+  for (const d of missing.slice(0, RECEIPT_DAYS_PER_RUN)) {
+    let list: Order[];
+    try { list = await client.orders(d.workday_id); } catch (e) {
+      if (!isExpectedError(e)) throw e;
+      console.warn(`live sales: receipt times failed: ${(e as Error).message}`);
+      return; // the next run tries again
+    }
+    const times: ReceiptTime[] = list.map((o) => [Number(o.paid_at.slice(11, 13)) * 60 + Number(o.paid_at.slice(14, 16)), o.total]);
+    await app.db.sales_days.updateOne({ date: d.date }, { $set: { receipt_times: times } });
+  }
+}
+
+/** What sold, from the receipts: what was really paid, so discounts and paid extras are in. Named as in the product report. */
+function productsFromOrders(orders: Order[], sold: { name: string; unit: string }[]): Map<string, Product> {
+  const names = new Map(sold.map((p) => [withoutUnit(priceKey(p.name, p.unit)), p.name]));
+  const products = new Map<string, Product>();
+  for (const o of orders) {
+    const listed = o.lines.reduce((a, l) => a + l.qty * l.price, 0);
+    for (const l of o.lines) {
+      const name = names.get(priceKey(l.name)) ?? l.name;
+      const entry = products.get(name) ?? { count: 0, gross: 0 };
+      products.set(name, entry);
+      entry.count += l.qty;
+      entry.gross += listed ? (o.total * l.qty * l.price) / listed : 0; // a discount is spread over the receipt's items
+    }
+  }
+  for (const p of products.values()) p.gross = pyRound(p.gross);
+  return products;
+}
+
 /** Store the weather for every stored day without it, and return today's (fetched again at most hourly). */
 async function syncWeather(app: App, today: string): Promise<Doc | null> {
   const missing = (await app.db.sales_days.find({ weather: { $exists: false } }, { projection: { date: 1 } })).map((d) => d.date as string);
@@ -200,7 +234,7 @@ async function fetchToday(client: Fruitsys, today: string) {
     const r = await client.receipts(workday.id);
     receipts.count += r.count; receipts.gross += r.gross; receipts.net += r.net;
     for (const [rate, gross] of Object.entries(r.by_rate)) receipts.by_rate![rate] = (receipts.by_rate![rate] ?? 0) + gross;
-    // only for the count per hour: without it the chart just shows no counts
+    // without the list: no receipts per hour, and the products fall back to the product report
     try { orders = orders.concat(await client.orders(workday.id)); } catch (e) { if (!isExpectedError(e)) throw e; console.warn(`live sales: no receipt list: ${(e as Error).message}`); }
   }
   // Some Fruitsys users get the counts but not the amounts: then revenue is the count at the till's list price.
@@ -216,9 +250,10 @@ async function fetchToday(client: Fruitsys, today: string) {
     entry.count += p.count;
     entry.gross += p.gross;
   }
+  const exact = orders.some((o) => o.total > 0);
   const perHour: Record<string, number> = {};
   for (const o of orders) { const h = String(Number(o.paid_at.slice(11, 13))); perHour[h] = (perHour[h] ?? 0) + 1; }
-  return { hours, products, receipts, products_estimated: estimated, receipt_hours: perHour };
+  return { hours, products: exact ? productsFromOrders(orders, sold) : products, receipts, products_estimated: estimated && !exact, receipt_hours: perHour };
 }
 
 async function refresh(app: App): Promise<Doc> {
@@ -227,6 +262,7 @@ async function refresh(app: App): Promise<Doc> {
   const today = now.date;
   const client = await Fruitsys.open(s.fruitsys_user, s.fruitsys_password);
   await syncPastDays(app, client, today);
+  await syncReceiptTimes(app, client);
   const fetched = await fetchToday(client, today);
 
   const todayWeather = await syncWeather(app, today);
@@ -493,8 +529,8 @@ export async function orders(app: App, day: string) {
 /** Every stored open day plus today as the summary has it, for the comparison chart. */
 async function comparePeriods(app: App, summary: Doc | null, unusual: Map<string, string>) {
   if (!summary) return null;
-  const day = (date: string, d: Doc, receipts: number): SalesDay => ({ date, hours: d.hours ?? {}, total: d.total ?? 0, receipts, ...daytypes.dayInfo(date, unusual) });
-  const stored = await app.db.sales_days.find({ date: { $lt: summary.date } }, { sort: [['date', 1]], projection: { date: 1, hours: 1, total: 1, receipts: 1 } });
+  const day = (date: string, d: Doc, receipts: number): SalesDay => ({ date, hours: d.hours ?? {}, total: d.total ?? 0, receipts, times: d.receipt_times, ...daytypes.dayInfo(date, unusual) });
+  const stored = await app.db.sales_days.find({ date: { $lt: summary.date } }, { sort: [['date', 1]], projection: { date: 1, hours: 1, total: 1, receipts: 1, receipt_times: 1 } });
   const days = stored.map((d) => day(d.date, d, d.receipts?.count ?? 0)).concat(day(summary.date, summary, summary.receipts ?? 0))
     .filter((d) => !CLOSED_WEEKDAYS.has(weekdayOf(d.date)));
   const at = localParts(new Date(summary.updated_at), settings(app.env).cafe_tz);

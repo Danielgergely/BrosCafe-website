@@ -88,6 +88,9 @@ export interface OrderLine { qty: number; name: string; price: number; extras: {
 /** One receipt. `price` is per piece and already holds the extras; no staff or guest names are passed on. */
 export interface Order { paid_at: string; opened_at: string; total: number; discount: number; tip: number; by_rate: Record<VatRate, number>; lines: OrderLine[] }
 
+/** A receipt names products "Cappuccino adag"; the unit is dropped where it only says piece or portion. */
+export const withoutUnit = (name: string) => name.trim().replace(/\s+(db|adag)$/, '');
+
 /** The receipt's print image, one "~2x~100~1490~Name db" per line; extras are indented and unpriced: "~1x~100~~   Zab (100)". */
 function orderLines(image: string): OrderLine[] {
   const lines: OrderLine[] = [];
@@ -99,7 +102,7 @@ function orderLines(image: string): OrderLine[] {
     if (/^\s/.test(text) && last) {
       const m = /^(.*?)\s*\((\d+)\)$/.exec(text.trim());
       last.extras.push({ name: m ? m[1] : text.trim(), price: m ? Number(m[2]) : 0 });
-    } else lines.push({ qty: Number.parseInt(qty, 10) || 1, name: text.trim().replace(/\s+(db|adag)$/, ''), price: number(price), extras: [] });
+    } else lines.push({ qty: Number.parseInt(qty, 10) || 1, name: withoutUnit(text), price: number(price), extras: [] });
   }
   return lines;
 }
