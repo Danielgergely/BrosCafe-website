@@ -139,7 +139,7 @@ button.lv-kpi:focus-visible, .lv-stat:focus-visible, .lv-past > summary:focus-vi
 .lv-t td { height: var(--lv-row); padding: 2px 8px 2px 0; }
 .lv-t th:last-child, .lv-t td:last-child { padding-right: 0; }
 .lv-day { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; }
-.lv-day__d { white-space: nowrap; }
+.lv-day__d { white-space: nowrap; min-height: 32px; text-align: left; color: var(--text); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 3px; cursor: pointer; }
 .lv-day__w { display: none; white-space: nowrap; font-size: 12px; color: var(--text-soft); }
 .lv-wx { white-space: nowrap; }
 .lv-marks { text-align: right; white-space: nowrap; }
@@ -178,3 +178,26 @@ button.lv-kpi:focus-visible, .lv-stat:focus-visible, .lv-past > summary:focus-vi
 .lv-be .ad-t th { white-space: normal; vertical-align: bottom; }
 .lv-be .ad-t th:last-child, .lv-be .ad-t td:last-child { padding-right: 0; }
 .lv-be__f { font: 420 22px/1.2 var(--serif); }
+
+/* the day's orders: bar = the receipt against the day's largest */
+.lv-ord { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.lv-ord__nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lv-ord .lv-pg { width: 40px; height: 40px; }
+.lv-ord .lv-ctl { justify-content: space-between; }
+.lv-figs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.lv-figs div { padding: 7px 10px; border-radius: 10px; background: var(--ivory); box-shadow: inset 0 0 0 1px var(--line); }
+.lv-figs small { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; line-height: 1.35; color: var(--text-soft); }
+.lv-figs b { font: 420 17px/1.2 var(--serif); font-variation-settings: var(--soft); font-synthesis: none; white-space: nowrap; }
+.lv-orders { list-style: none; padding: 0; display: grid; gap: 4px; }
+.lv-orders li { border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.lv-orders button { position: relative; isolation: isolate; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; width: 100%; min-height: 52px; padding: 7px 10px; font-size: 13.5px; text-align: left; color: var(--text); cursor: pointer; }
+.lv-orders button::before { content: ""; position: absolute; inset: 0 auto 0 0; z-index: -1; width: var(--w); background: linear-gradient(90deg, rgb(var(--olive-rgb) / .07), rgb(var(--olive-rgb) / .2)); }
+.lv-orders button:focus-visible { outline: 2px solid var(--olive); outline-offset: -2px; }
+.lv-orders .it { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-orders .meta { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 3px 8px; font-size: 11.5px; color: var(--text-soft); }
+.lv-orders .meta i { padding: 0 8px; border-radius: 99px; background: var(--ivory-hi); box-shadow: inset 0 0 0 1px var(--line-strong); font-style: normal; font-weight: 600; color: var(--text); }
+.lv-orders .meta i.take { background: var(--espresso); color: var(--ivory); box-shadow: none; }
+.lv-orders .more { display: grid; gap: 4px; padding: 8px 10px 10px 60px; border-top: 1px dashed var(--line-strong); background: var(--ivory); font-size: 13px; }
+.lv-orders .more p { display: flex; justify-content: space-between; gap: 10px; }
+.lv-orders .more .x { color: var(--text-soft); }
+.lv-orders .more p.x span:first-child { padding-left: 12px; }

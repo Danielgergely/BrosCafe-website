@@ -84,6 +84,26 @@ function byRate(html: string): Record<VatRate, number> {
   return out;
 }
 
+export interface OrderLine { qty: number; name: string; price: number; extras: { name: string; price: number }[] }
+/** One receipt. `price` is per piece and already holds the extras; no staff or guest names are passed on. */
+export interface Order { paid_at: string; opened_at: string; total: number; discount: number; tip: number; by_rate: Record<VatRate, number>; lines: OrderLine[] }
+
+/** The receipt's print image, one "~2x~100~1490~Name db" per line; extras are indented and unpriced: "~1x~100~~   Zab (100)". */
+function orderLines(image: string): OrderLine[] {
+  const lines: OrderLine[] = [];
+  for (const row of image.split(/\r?\n/)) {
+    const [, qty, , price, ...rest] = row.split('~');
+    const text = rest.join('~');
+    if (!qty || !text.trim()) continue; // the discount line has no quantity; the discount is its own field
+    const last = lines[lines.length - 1];
+    if (/^\s/.test(text) && last) {
+      const m = /^(.*?)\s*\((\d+)\)$/.exec(text.trim());
+      last.extras.push({ name: m ? m[1] : text.trim(), price: m ? Number(m[2]) : 0 });
+    } else lines.push({ qty: Number.parseInt(qty, 10) || 1, name: text.trim().replace(/\s+(db|adag)$/, ''), price: number(price), extras: [] });
+  }
+  return lines;
+}
+
 export class Fruitsys {
   private cookies = new Map<string, string>();
   constructor(private user: string, private password: string) {}
@@ -184,6 +204,28 @@ export class Fruitsys {
     const dicts = rows.filter((r) => r !== null && typeof r === 'object' && !Array.isArray(r));
     const total = (key: string) => dicts.reduce((s, r) => s + number(r[key]), 0);
     return { count: total('nysz'), gross: total('szamla_vegosszeg'), net: total('netto'), by_rate: byRate(html) };
+  }
+
+  /** Every receipt of one workday, in the order they were paid (cancelled ones are not in the list). */
+  async orders(workdayId: string): Promise<Order[]> {
+    const data = await this.json('GET', 'szamlalista20_master.php', {
+      params: {
+        tipus: 1, valtas: 4, kedvezmenyszuro: 0, termekszuro: '', pincerszur: 0, pincerszur2: 0, pultszur: 0, penzszur: -1, asztalszur: 0,
+        ugyfelszur: 0, vipcsoportszur: 0, etterem: RESTAURANT_ID, idoszak: `-1,${workdayId}`, munkakezd: '', munkaveg: '', pageIndex: 1, size: 1000, storno: 0,
+      },
+    });
+    const rows: any[] = (Array.isArray(data?.data) ? data.data : []).filter((r: any) => r !== null && typeof r === 'object' && truthy(r.datum));
+    return rows.map((r) => {
+      const by_rate: Record<VatRate, number> = { '5': 0, '18': 0, '27': 0 };
+      for (const key of Object.keys(r)) {
+        const rate = /^afa\d+_\d+_(5|18|27)$/.exec(key)?.[1] as VatRate | undefined;
+        if (rate) by_rate[rate] += number(r[key]);
+      }
+      return {
+        paid_at: pyStr(r.datum), opened_at: truthy(r.kezdoido) ? pyStr(r.kezdoido) : '', total: number(r.szamla_vegosszeg),
+        discount: number(r.kedvezmeny), tip: number(r.borravaloosszeg), by_rate, lines: orderLines(truthy(r.nyomtatkep) ? pyStr(r.nyomtatkep) : ''),
+      };
+    }).sort((a, b) => (a.paid_at < b.paid_at ? -1 : 1));
   }
 
   /** What sold on one workday: [{name, unit, count, gross}]; gross is 0 when Fruitsys withholds amounts from this user. */

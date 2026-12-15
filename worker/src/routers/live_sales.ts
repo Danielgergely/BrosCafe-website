@@ -101,6 +101,19 @@ export function register(api: Router) {
     return { ...data, refresh_failed: refreshFailed };
   });
 
+  api.get('/admin/live-sales/orders/{day}', async (c) => {
+    await requireAdmin(c);
+    if (!settings(c.env).live_sales_configured) throw new HttpError(404, 'Live sales is not configured on this server');
+    const day = validDay(c.params.day);
+    try {
+      return await service.orders(c, day);
+    } catch (e) {
+      if (!isExpectedError(e)) throw e;
+      console.warn(`live sales: receipt list failed: ${(e as Error).message}`);
+      throw new HttpError(502, 'Fruitsys did not answer');
+    }
+  });
+
   api.put('/admin/live-sales/unusual/{day}', async (c) => {
     await requireAdmin(c);
     const b = await c.json();

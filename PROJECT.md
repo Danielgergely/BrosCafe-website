@@ -56,8 +56,8 @@ the design test with the client (variants/). Bros Cafe is Daniel's own company, 
 
 ## Decisions
 - 2026-12-15 (Daniel): admin live tab: today on one track, four tiles, day/week/month comparison at equal points (gross),
-  forecast in a sheet, "Összesítve" removed. Next: tap "Átlagos kosár" for the day's receipts (Fruitsys `szamlalista20_master.php`,
-  items in `nyomtatkep`; check first that the worker's login may read it).
+  forecast in a sheet, "Összesítve" removed. Tap "Átlagos kosár" (or a past day) for the
+  day's receipts, read from Fruitsys on request and never stored (`szamlalista20_master.php`, items in `nyomtatkep`).
 - 2026-11-25 (Daniel): Wallet card redesign **"C softer"** (deep olive #4B5137 evening glass, simple big-leaf coffee
   plant in a glass dome, stamps as glass beads; diamond keeps its own dark card). Google keeps the approved class
   (no per-object background exists); its hero fades from olive. Build in December, **not** before the switch on

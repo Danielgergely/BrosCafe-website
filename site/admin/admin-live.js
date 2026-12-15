@@ -73,13 +73,16 @@
     return `<svg class="ad-svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" role="${pick ? 'group' : 'img'}">${DEFS}${grid}${bars}${level}${text}${hits}</svg>`;
   }
 
+  const O = (key, vars) => T(`admin.live.orders.${key}`, vars);
+
   function drawHours(el, s) {
-    const rows = hourRows(s); const now = BA.hourBudapest(s.updated_at);
+    const rows = hourRows(s); const now = BA.hourBudapest(s.updated_at); const n = (h) => (s.receipt_hours || {})[h];
     BA.chart(el, (w) => barsSvg(w, {
       h: 200, yFmt: k,
       items: rows.map((r) => ({
         label: String(r.h), cur: r.h === now, tick: r.usual, v: r.h === now ? 0 : r.today, ghost: r.h === now ? r.today : 0, cls: (r.today ?? 0) >= (r.usual ?? 0) ? '' : 'soft',
-        tip: `${r.h}:00–${r.h + 1}:00\n${T('admin.live.series.today')}: ${ft(r.today ?? 0)}\n${T('admin.live.series.usual')}: ${ft(r.usual ?? 0)}`,
+        top: n(r.h) ? String(n(r.h)) : '',
+        tip: `${r.h}:00–${r.h + 1}:00\n${T('admin.live.series.today')}: ${ft(r.today ?? 0)}${n(r.h) ? ` (${O('perHour', { n: n(r.h) })})` : ''}\n${T('admin.live.series.usual')}: ${ft(r.usual ?? 0)}`,
       })),
     }));
   }
@@ -252,7 +255,7 @@
   /** The four figures: basket with its trend, takeaway share, week and month with a fill strip. */
   function tiles(s, c) {
     const tile = (label, value, sub, bg, go) => { const tag = go ? 'button' : 'div';
-      return `<${tag} ${go ? `type="button" data-go="${go}"` : ''} class="lv-kpi">${bg}<span class="lv-kpi__l">${esc(label)}${go ? '<span aria-hidden="true">›</span>' : ''}</span><b class="lv-kpi__v">${value}</b><span class="lv-kpi__s">${sub}</span></${tag}>`; };
+      return `<${tag} ${go === 'orders' ? `type="button" data-orders="${esc(s.date)}" title="${esc(O('open'))}"` : go ? `type="button" data-go="${go}"` : ''} class="lv-kpi">${bg}<span class="lv-kpi__l">${esc(label)}${go ? '<span aria-hidden="true">›</span>' : ''}</span><b class="lv-kpi__v">${value}</b><span class="lv-kpi__s">${sub}</span></${tag}>`; };
     const strip = (share, cls = '', mark) => `<span class="lv-strip ${cls}" aria-hidden="true"><i style="width:${clampPct(share).toFixed(1)}%"></i>${mark == null ? '' : `<b style="left:${clampPct(mark).toFixed(1)}%"></b>`}</span>`;
 
     const trend = [...((c && c.baskets) || [])]; let spark = '';
@@ -261,7 +264,7 @@
       const pts = trend.map((v, i) => `${((i / (trend.length - 1)) * 100).toFixed(1)} ${(28 - ((v - lo) / (hi - lo)) * 26).toFixed(1)}`).join('L');
       spark = `<svg class="lv-area" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path class="a" d="M${pts}L100 30L0 30Z"/><path class="l" d="M${pts}"/></svg>`;
     }
-    const basket = tile(T('admin.live.basket'), s.basket ? esc(ft(s.basket)) : '–', `<b>${esc(T('admin.live.receipts', { n: s.receipts }))}</b>${s.basket && s.usual_basket ? ` · ${change(pctOf(s.basket, s.usual_basket))} <span class="ad-muted">(${esc(ft(s.usual_basket))})</span>` : ''}${spark ? `<br><span class="ad-muted">${esc(T('admin.live.basketTrend', { n: trend.length }))}</span>` : ''}`, spark);
+    const basket = tile(T('admin.live.basket'), s.basket ? esc(ft(s.basket)) : '–', `<b>${esc(T('admin.live.receipts', { n: s.receipts }))}</b>${s.basket && s.usual_basket ? ` · ${change(pctOf(s.basket, s.usual_basket))} <span class="ad-muted">(${esc(ft(s.usual_basket))})</span>` : ''}<br><span class="ad-muted">${esc(O('hint'))}</span>`, spark, 'orders');
 
     const by = s.target_calc && s.target_calc.receipts && s.target_calc.receipts.by_rate; const sp = shares(by);
     const take = sp ? tile(T('admin.live.takeShare'), `${100 - sp.dine}%`, `${esc(T('admin.live.takeSplit', { take: k((by['18'] || 0) + (by['27'] || 0)), dine: k(by['5'] || 0) }))}<br><span class="ad-muted">${esc(T('admin.live.takeWhy'))}</span>`, strip(1 - sp.dine / 100, 'take'))
@@ -280,6 +283,68 @@
     return `<div class="lv-kpis">${basket}${take}${week}${month}</div>`;
   }
 
+  /** Every receipt of a day, read from the till when opened; ‹ › goes to the open day before or after. */
+  function openOrders(first) {
+    const cache = {}; const st = { date: first, filter: 'all', sort: 'time', open: null };
+    const kindOf = (o) => { const take = o.by_rate['18'] + o.by_rate['27'] > 0; return take && o.by_rate['5'] > 0 ? 'mixed' : take ? 'take' : 'dine'; };
+    const minutes = (o) => Math.round((new Date(o.paid_at.replace(' ', 'T')) - new Date(o.opened_at.replace(' ', 'T'))) / 60000);
+    const hm = (at) => `${Number(at.slice(11, 13))}:${at.slice(14, 16)}`;
+    const items = (o) => o.lines.map((l) => `${l.qty > 1 ? `${l.qty}× ` : ''}${l.name}${l.extras.length ? ` (${l.extras.map((x) => x.name).join(', ')})` : ''}`).join(', ');
+
+    const list = (d) => {
+      if (d.withheld) return `<p>${esc(O('withheld'))}</p>`;
+      if (!d.orders.length) return `<p class="ad-muted">${esc(O('empty'))}</p>`;
+      const all = d.orders.map((o, i) => ({ ...o, i, kind: kindOf(o) })); const split = d.takeaway_rates;
+      const sum = (l, f) => l.reduce((a, o) => a + f(o), 0); const total = sum(all, (o) => o.total);
+      const sorted = all.map((o) => o.total).sort((a, b) => a - b); const mid = sorted.length >> 1;
+      const median = sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+      const of = (kind) => all.filter((o) => o.kind === kind);
+      const shown = all.filter((o) => st.filter === 'all' || !split || o.kind === st.filter).sort((a, b) => (st.sort === 'time' ? b.i - a.i : b.total - a.total));
+      const max = Math.max(...all.map((o) => o.total), 1);
+      const fig = (label, v) => `<div><small>${esc(O(label))}</small><b>${esc(v)}</b></div>`;
+      const seg = (key, label, opts) => `<div class="ad-seg" role="group" aria-label="${esc(O(label))}">${opts.map(([v, tx]) => `<button type="button" data-o-${key}="${v}" aria-pressed="${st[key] === v}">${esc(tx)}</button>`).join('')}</div>`;
+      const filters = ['dine', 'take', 'mixed'].filter((x) => of(x).length).map((x) => [x, `${O(x)} ${of(x).length}`]);
+      return `<div class="lv-figs">${fig('count', BA.num(all.length))}${fig('avg', ft(total / all.length))}${fig('median', ft(median))}${split ? fig('take', `${total ? Math.round((sum(all, (o) => o.by_rate['18'] + o.by_rate['27']) / total) * 100) : 0}%`) : ''}${fig('disc', ft(sum(all, (o) => o.discount)))}${fig('tips', ft(sum(all, (o) => o.tip)))}</div>
+        <div class="lv-ctl">${split && filters.length > 1 ? seg('filter', 'filter', [['all', `${O('all')} ${all.length}`], ...filters]) : ''}${seg('sort', 'sort', [['time', O('byTime')], ['amount', O('byAmount')]])}</div>
+        <ol class="lv-orders">${shown.map((o) => `<li><button type="button" data-o-row="${o.i}" aria-expanded="${st.open === o.i}" style="--w:${clampPct(o.total / max).toFixed(0)}%">
+            <span class="ad-num">${hm(o.paid_at)}</span><span class="it">${esc(items(o))}</span><b class="ad-num">${esc(ft(o.total))}</b>
+            <span class="meta">${split ? `<i class="${o.kind}">${esc(O(o.kind))}</i>` : ''}<span>${esc(O('items', { n: sum(o.lines, (l) => l.qty) }))}</span>${o.discount ? `<span>${esc(O('discount', { n: BA.num(o.discount) }))}</span>` : ''}${o.tip ? `<span>${esc(O('tip', { n: BA.num(o.tip) }))}</span>` : ''}</span></button>
+          ${st.open === o.i ? `<div class="more">${o.lines.map((l) => `<p><span>${l.qty}× ${esc(l.name)}</span><span class="ad-num">${esc(ft(l.qty * l.price))}</span></p>${l.extras.map((x) => `<p class="x"><span>+ ${esc(x.name)}</span><span class="ad-num">${x.price ? `${esc(ft(l.qty * x.price))} ${esc(O('inPrice'))}` : ''}</span></p>`).join('')}`).join('')}${o.discount ? `<p><span>${esc(O('disc'))}</span><span class="ad-num">−${esc(ft(o.discount))}</span></p>` : ''}
+            <p><b>${esc(O('paid', { time: o.paid_at.slice(11, 19) }))}</b><b class="ad-num">${esc(ft(o.total))}</b></p>${o.tip ? `<p class="x"><span>${esc(O('tipNote'))}</span><span class="ad-num">${esc(ft(o.tip))}</span></p>` : ''}${o.opened_at && minutes(o) > 0 ? `<p class="x"><span>${esc(O('openFor', { time: hm(o.opened_at), n: minutes(o) }))}</span></p>` : ''}</div>` : ''}</li>`).join('')}</ol>
+        <p class="ad-small">${esc(O('sum', { amount: ft(sum(shown, (o) => o.total)) }))} ${esc(O('note'))}</p>`;
+    };
+
+    BA.dialog({
+      title: O('title'), html: '<div class="lv lv-ord"></div>',
+      mount: (dlg) => {
+        const box = dlg.querySelector('.lv-ord');
+        const paint = () => {
+          const d = cache[st.date]; const el = document.activeElement; const was = el && box.contains(el) ? [...el.attributes].find((a) => a.name.startsWith('data-o-')) : null;
+          const nav = (step, date, label, sign) => `<button type="button" class="lv-pg" data-o-nav="${step}" aria-disabled="${date ? 'false' : 'true'}" aria-label="${esc(O(label))}" title="${esc(O(label))}">${sign}</button>`;
+          const name = BA.shortDay(st.date, { month: 'short', day: 'numeric', weekday: 'long' });
+          box.innerHTML = `<div class="lv-ord__nav">${nav(-1, d && d.previous, 'prev', '‹')}<b>${esc(name)}</b>${nav(1, d && d.next, 'next', '›')}</div>${!d ? BA.loading() : d.error ? BA.errorBox(O('failed')) : list(d)}`;
+          const back = was && box.querySelector(`[${was.name}="${was.value}"]`); if (back) back.focus({ preventScroll: true });
+        };
+        const load = async () => {
+          const date = st.date; paint();
+          if (cache[date] && !cache[date].error) return;
+          delete cache[date]; paint();
+          try { cache[date] = await BA.api(`/admin/live-sales/orders/${date}`); } catch (e) { cache[date] = { error: true }; }
+          if (st.date === date && dlg.isConnected) paint();
+        };
+        box.addEventListener('click', (e) => {
+          const b = e.target.closest('button'); if (!b) return; const d = cache[st.date]; const x = b.dataset;
+          if (x.retry != null) { load(); return; }
+          if (x.oNav) { const to = d && (x.oNav === '1' ? d.next : d.previous); if (to) { st.date = to; st.open = null; st.filter = 'all'; load(); } return; }
+          if (x.oFilter) { st.filter = x.oFilter; st.open = null; } else if (x.oSort) st.sort = x.oSort;
+          else if (x.oRow) st.open = st.open === Number(x.oRow) ? null : Number(x.oRow); else return;
+          paint();
+        });
+        load();
+      },
+    });
+  }
+
   function products(s) {
     if (!s.products || !s.products.length) return `<p class="ad-muted">${esc(T('admin.live.noSalesYet'))}</p>`;
     const max = Math.max(...s.products.map((p) => p.gross), 1);
@@ -295,7 +360,7 @@
       const kind = (row.day && row.day.kind) || 'normal'; const name = dayName(row.day);
       const ctx = context(row.context, null).map(([i, tx]) => `<span title="${esc(tx)}">${i}</span>`).join(' ');
       const w = row.weather;
-      return `<tr class="${kind === 'normal' ? '' : 'is-off'}"><td><div class="lv-day"><span class="lv-day__d">${esc(BA.shortDay(row.date))}${row.replayed ? '<span class="ad-muted">*</span>' : ''}</span>${w ? `<span class="lv-day__w" title="${esc(w.rain_mm > 0 ? T('admin.live.rain', { mm: w.rain_mm }) : T('admin.live.dry'))}">${wIcon(w.code)} ${Math.round(w.temp)}°</span>` : ''}${ctx ? `<span>${ctx}</span>` : ''}${kind !== 'normal' ? `<span class="ad-small">${esc(T(`admin.live.dayKind.${kind}`))}${name ? `: ${esc(name)}` : ''}</span>` : ''}</div></td>
+      return `<tr class="${kind === 'normal' ? '' : 'is-off'}"><td><div class="lv-day"><button type="button" class="lv-day__d" data-orders="${esc(row.date)}" title="${esc(O('open'))}">${esc(BA.shortDay(row.date))}${row.replayed ? '<span class="ad-muted">*</span>' : ''}</button>${w ? `<span class="lv-day__w" title="${esc(w.rain_mm > 0 ? T('admin.live.rain', { mm: w.rain_mm }) : T('admin.live.dry'))}">${wIcon(w.code)} ${Math.round(w.temp)}°</span>` : ''}${ctx ? `<span>${ctx}</span>` : ''}${kind !== 'normal' ? `<span class="ad-small">${esc(T(`admin.live.dayKind.${kind}`))}${name ? `: ${esc(name)}` : ''}</span>` : ''}</div></td>
         <td class="r ad-num lv-amt" style="--w:${clampPct((row.actual || 0) / max).toFixed(0)}%">${k(row.actual)}</td>
         ${CPS.map((cp) => { const c = (row.checkpoints || {})[cp]; return `<td class="cp ${errCls(c && c.error_pct)}" title="${c ? esc(`${ft(c.value)} (${ft(c.low)}–${ft(c.high)})`) : ''}">${c ? esc(signed(c.error_pct, 0)) : '–'}</td>`; }).join('')}
         <td class="lv-wx ad-small">${weather(w)}</td>
@@ -331,7 +396,7 @@
       /** Redraw, and put the keyboard focus back on the same control if it was inside. */
       const keep = (fn) => {
         const el = document.activeElement;
-        const q = el && root.contains(el) ? ['pg', 'act', 'post', 'flag', 'period', 'metric', 'full', 'bar', 'go', 'be', 'fc'].filter((key) => el.dataset[key] != null).map((key) => `[data-${key}="${el.dataset[key]}"]`).join('') : '';
+        const q = el && root.contains(el) ? ['pg', 'act', 'post', 'flag', 'period', 'metric', 'full', 'bar', 'go', 'be', 'fc', 'orders'].filter((key) => el.dataset[key] != null).map((key) => `[data-${key}="${el.dataset[key]}"]`).join('') : '';
         fn();
         const next = q && root.querySelector(q);
         if (next) next.focus({ preventScroll: true });
@@ -452,6 +517,7 @@
         const bar = e.target.closest('[data-bar]'); if (bar && data) { pickBar(bar.dataset.bar); return; }
         const b = e.target.closest('button'); if (!b || !data) return;
         if (b.dataset.pg) { turn(b); return; }
+        if (b.dataset.orders) { openOrders(b.dataset.orders); return; }
         if (b.dataset.fc != null) { fcDetails(data); return; }
         if (b.dataset.period) { setCompare({ period: b.dataset.period, sel: null }); return; }
         if (b.dataset.metric) { setCompare({ metric: b.dataset.metric }); return; }

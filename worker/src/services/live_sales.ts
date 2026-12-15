@@ -13,7 +13,7 @@ import * as daytypes from './daytypes';
 import { addDays, utcOffsetMinutes, weekdayOf } from './daytypes';
 import * as forecasts from './forecasts';
 import { mean, pyRound, takenBy, truthy } from './forecasts';
-import { Fruitsys, isExpectedError, priceKey } from './fruitsys';
+import { Fruitsys, isExpectedError, priceKey, type Order } from './fruitsys';
 import * as posts from './posts';
 import * as weather from './weather';
 
@@ -192,6 +192,7 @@ async function fetchToday(client: Fruitsys, today: string) {
   const hours = new Map<number, number>();
   let sold: { name: string; unit: string; count: number; gross: number }[] = [];
   const receipts: Receipts = { count: 0, gross: 0, net: 0, by_rate: { '5': 0, '18': 0, '27': 0 } };
+  let orders: Order[] = [];
   for (const workday of await client.workdays(Number(today.slice(0, 4)), Number(today.slice(5, 7)))) {
     if (workday.opened_at.slice(0, 10) !== today) continue;
     for (const [hour, amount] of await client.hourly(workday.id)) hours.set(hour, (hours.get(hour) ?? 0) + amount);
@@ -199,6 +200,8 @@ async function fetchToday(client: Fruitsys, today: string) {
     const r = await client.receipts(workday.id);
     receipts.count += r.count; receipts.gross += r.gross; receipts.net += r.net;
     for (const [rate, gross] of Object.entries(r.by_rate)) receipts.by_rate![rate] = (receipts.by_rate![rate] ?? 0) + gross;
+    // only for the count per hour: without it the chart just shows no counts
+    try { orders = orders.concat(await client.orders(workday.id)); } catch (e) { if (!isExpectedError(e)) throw e; console.warn(`live sales: no receipt list: ${(e as Error).message}`); }
   }
   // Some Fruitsys users get the counts but not the amounts: then revenue is the count at the till's list price.
   const estimated = sold.some((p) => p.count) && !sold.some((p) => p.gross);
@@ -213,7 +216,9 @@ async function fetchToday(client: Fruitsys, today: string) {
     entry.count += p.count;
     entry.gross += p.gross;
   }
-  return { hours, products, receipts, products_estimated: estimated };
+  const perHour: Record<string, number> = {};
+  for (const o of orders) { const h = String(Number(o.paid_at.slice(11, 13))); perHour[h] = (perHour[h] ?? 0) + 1; }
+  return { hours, products, receipts, products_estimated: estimated, receipt_hours: perHour };
 }
 
 async function refresh(app: App): Promise<Doc> {
@@ -239,6 +244,7 @@ async function refresh(app: App): Promise<Doc> {
     updated_at: isoformat(now, 'seconds'),
     total,
     hours: Object.fromEntries([...hours].sort((a, b) => a[0] - b[0]).map(([h, v]) => [String(h), v])),
+    receipt_hours: fetched.receipt_hours,
     has_sales: hours.size > 0,
     compared_days: past.length,
     day: { ...dayInfo, basis },
@@ -457,6 +463,31 @@ async function forecastsFor(app: App, history: Doc[], today: string, now: Now, h
   );
   if (current) current.basis = basis;
   return { forecast: current, checkpoints: todayDoc.checkpoints };
+}
+
+/**
+ * Every receipt of one day, fetched from the till on request and not stored. `withheld`: the till has takings for the
+ * day but this Fruitsys user gets no list (or no amounts).
+ */
+export async function orders(app: App, day: string) {
+  const s = settings(app.env);
+  const today = cafeNow(app).date;
+  const client = await Fruitsys.open(s.fruitsys_user, s.fruitsys_password);
+  const workdays = (await client.workdays(Number(day.slice(0, 4)), Number(day.slice(5, 7)))).filter((w) => w.opened_at.slice(0, 10) === day);
+  let list: Order[] = [];
+  for (const w of workdays) list = list.concat(await client.orders(w.id));
+  const days = (await app.db.sales_days.find({}, { sort: [['date', 1]], projection: { date: 1, total: 1 } })).filter((d) => d.date < today);
+  const known = day === today ? (await app.db.live_sales.findOne({ date: today }))?.total : days.find((d) => d.date === day)?.total;
+  const dates: string[] = days.filter((d) => d.total > 0).map((d) => d.date).concat(today);
+  return {
+    date: day,
+    today: day === today,
+    takeaway_rates: day >= TAKEAWAY_27_FROM,
+    withheld: (known ?? 0) > 0 && !list.some((o) => o.total > 0),
+    previous: dates.filter((d) => d < day).pop() ?? null,
+    next: dates.find((d) => d > day) ?? null,
+    orders: list.sort((a, b) => (a.paid_at < b.paid_at ? -1 : 1)),
+  };
 }
 
 /** Every stored open day plus today as the summary has it, for the comparison chart. */
