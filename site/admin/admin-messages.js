@@ -9,7 +9,7 @@
 
   // [gaps] must be filled in before sending
   const IDEAS = [
-    { id: 'xmas', name: L('Karácsony + pecsét', 'Christmas + stamp'), gift: true, hu: 'Boldog karácsonyt kíván a Bros Cafe csapata! Egy pecsétet ajándékba adunk.', en: 'Merry Christmas from the Bros Cafe team! Here is a free stamp from us.' },
+    { id: 'xmas', name: L('Karácsony + pecsét', 'Christmas + stamp'), gift: true, hu: 'Boldog karácsonyt kíván a Bros Cafe csapata! Egy kis ajándék tőlünk: 1 ingyen pecsét.', en: 'Merry Christmas from the Bros Cafe team! Here is a little gift from us: 1 free stamp.' },
     { id: 'double', name: L('Dupla pecsét ma', 'Double stamps today'), double: true, hu: 'Ma minden kávé dupla pecsétet ér! Várunk a Bros Caféban.', en: 'Double stamps on every coffee today! See you at Bros Cafe.' },
     { id: 'second', name: L('Holnap a második a miénk', 'Second one on us tomorrow'), hu: 'Holnap a második kávét mi álljuk. Hozz magaddal valakit!', en: 'Tomorrow the second coffee is on us. Bring someone along!' },
     { id: 'away', name: L('Rég láttunk', 'We miss you'), group: 'away', hu: 'Rég láttunk! Ugorj be a héten, a kávéd mellé egy sütit is kapsz tőlünk.', en: "It's been a while! Drop in this week and get a pastry with your coffee, on us." },
