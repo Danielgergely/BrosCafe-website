@@ -1,0 +1,32 @@
+/* Admin > Hűségprogram > Üzenetek (admin-messages.js) */
+.msg__cols { display: grid; gap: var(--ad-gap); align-items: start; }
+@media (min-width: 900px) { .msg__cols { grid-template-columns: minmax(0, 1fr) 320px; } .msg__side { position: sticky; top: calc(var(--header-h) + 16px); } }
+.msg__side { display: grid; gap: var(--ad-gap); }
+.msg__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.msg__idea, .msg__chip { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 15px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: #fff; color: var(--text); font: 560 14px/1.2 var(--sans); cursor: pointer; }
+.msg__idea:active, .msg__chip:active { transform: scale(.97); }
+.msg__idea[aria-pressed="true"], .msg__chip[aria-pressed="true"] { border-color: rgb(var(--olive-rgb) / .6); background: var(--olive-tint); color: var(--olive-deep); font-weight: 650; }
+.msg__chip small { font: 560 12.5px/1 var(--sans); color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.msg__len { text-align: right; margin-top: 4px !important; }
+.msg__en summary, .msg__who summary { display: flex; align-items: center; min-height: 44px; font: 560 14px/1.3 var(--sans); color: var(--olive-deep); cursor: pointer; }
+.msg__double { min-height: 44px; }
+.msg__list { max-height: 380px; margin-top: 10px; overflow-y: auto; }
+.msg__row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 4px; cursor: pointer; }
+.msg__row input { flex: none; width: 20px; height: 20px; accent-color: var(--olive-dark); }
+.msg__row span { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-size: 14px; }
+.msg__row small, .msg__row em, .msg__old small { font: 400 12.5px/1.4 var(--sans); color: var(--text-soft); }
+.msg__row em { max-width: 40%; text-align: right; }
+.msg__row.is-off { cursor: default; }
+.msg__row.is-off b { color: var(--text-soft); }
+.msg__phone { padding: 22px 12px 26px; border-radius: 26px; background: linear-gradient(170deg, var(--olive-card), var(--espresso)); }
+.msg__time { margin-bottom: 18px; text-align: center; font: 300 46px/1 var(--sans); color: var(--ivory-hi); font-variant-numeric: tabular-nums; }
+.msg__note { display: flex; gap: 10px; padding: 12px; border-radius: 18px; background: rgb(250 246 238 / .94); color: var(--espresso); }
+.msg__note img { flex: none; width: 36px; height: 36px; padding: 5px; border-radius: 9px; background: #fff; object-fit: contain; }
+.msg__note div { min-width: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.msg__n { font-size: 15px; }
+.msg__n b { font: 420 34px/1 var(--serif); font-variant-numeric: tabular-nums; }
+.msg__send { width: 100%; min-height: 54px; }
+.msg__old { display: grid; gap: 4px; padding: 12px 0; font-size: 15px; line-height: 1.45; }
+@media (prefers-reduced-motion: reduce) { .msg__idea:active, .msg__chip:active { transform: none; } }
+.msg__en summary::after, .msg__who summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 9px; border: solid currentColor; border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); }
+.msg [open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }

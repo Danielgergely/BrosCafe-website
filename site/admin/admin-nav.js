@@ -6,13 +6,13 @@
   const TABS = {
     live: L('Élő forgalom', 'Live sales'), overview: L('Áttekintés', 'Overview'), funnel: L('Tölcsér', 'Funnel'), customers: L('Vendégek', 'Customers'),
     coffee: L('Kávé', 'Coffee'), rewards: L('Jutalmak', 'Rewards'), retention: L('Megtartás', 'Retention'), segments: L('Szegmensek', 'Segments'),
-    members: L('Tagok', 'Members'), transactions: L('Tranzakciók', 'Transactions'), wallet: L('Pénztárca', 'Wallet'),
+    members: L('Tagok', 'Members'), messages: L('Üzenetek', 'Messages'), transactions: L('Tranzakciók', 'Transactions'), wallet: L('Pénztárca', 'Wallet'),
     products: L('Étlap', 'Menu'), journal: L('Napló', 'Journal'), photos: L('Képek', 'Photos'), reels: L('Videók', 'Videos'), reviews: L('Értékelések', 'Reviews'), settings: L('Beállítások', 'Settings'), staff: L('Munkatársak', 'Staff'),
   };
   const GROUPS = [
     { id: 'live', label: TABS.live, tabs: ['live'] },
     { id: 'stats', label: L('Statisztika', 'Statistics'), tabs: ['overview', 'funnel', 'customers', 'coffee', 'rewards', 'retention', 'segments'] },
-    { id: 'loyalty', label: L('Hűségprogram', 'Loyalty'), tabs: ['members', 'transactions', 'wallet'] },
+    { id: 'loyalty', label: L('Hűségprogram', 'Loyalty'), tabs: ['members', 'messages', 'transactions', 'wallet'] },
     { id: 'site', label: L('Weboldal', 'Website'), tabs: ['products', 'journal', 'photos', 'reels', 'reviews'] },
     { id: 'settings', label: L('Beállítások', 'Settings'), tabs: ['settings', 'staff'] },
   ];

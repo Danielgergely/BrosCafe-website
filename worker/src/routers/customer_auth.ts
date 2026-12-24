@@ -5,6 +5,7 @@ import type { Doc } from '../db';
 import { settings } from '../config';
 import { createCustomerToken, getCurrentCustomer, hashToken } from '../security';
 import * as emailService from '../services/email';
+import * as cardMessages from '../services/card_messages';
 import * as members from '../services/members';
 import * as myOrders from '../services/my_orders';
 import * as plant from '../services/plant';
@@ -40,7 +41,7 @@ export function register(api: Router) {
     if (isNew && !firstName) return { ok: true, is_new: true, needs_name: true };
 
     if (isNew) {
-      member = await members.create(c, firstName, e, lang, await referrerCode(c, ref, e));
+      member = await members.create(c, firstName, e, lang, await referrerCode(c, ref, e), b.messages === true ? cardMessages.choice(true, 'signup') : null);
     } else {
       // Remember the language they signed in with, so the reward email weeks later is in the same one.
       const changes: Doc = { lang };
@@ -115,6 +116,18 @@ export function register(api: Router) {
     // the Wallet card draws the plant too, so it gets the change (best-effort, like a scan)
     if (was !== b.on) await wallet.notifyUpdate(c, member.code).catch((e) => console.warn('wallet update failed', e));
     return plant.view(c, member);
+  });
+
+  /** Messages on the card: the member's own yes or no. */
+  api.post('/customer/messages', async (c) => {
+    const member = await getCurrentCustomer(c);
+    const b = (await c.json()) ?? {};
+    if (typeof b.on !== 'boolean') throw new HttpError(422, [{ loc: ['body', 'on'], msg: 'Input should be a valid boolean', type: 'bool_type' }]);
+    const was = member.card_messages?.on === true;
+    // An old message must not pop up again as news when someone switches back on.
+    await c.db.members.updateOne({ code: member.code }, { $set: { card_messages: cardMessages.choice(b.on, 'account') }, ...(b.on ? {} : { $unset: { card_message: '' } }) });
+    if (was !== b.on) await wallet.notifyUpdate(c, member.code).catch((e) => console.warn('wallet update failed', e));
+    return { on: b.on };
   });
 
   /** "Rendeléseim": the guest's Delivery orders and After Hours bookings; and one order for "Újra rendelem". */

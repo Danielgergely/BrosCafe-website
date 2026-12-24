@@ -276,6 +276,19 @@ export async function pushUpdate(app: App, member: Doc, cafe: Doc, barcodeValue:
   return true;
 }
 
+const MESSAGE_DAYS = 14; // how long a message stays readable on the card
+
+/** Show a message on the pass, with a notification (Google allows 3 of those per card and day). False: on no phone. */
+export async function addMessage(env: Env, memberCode: string, id: string, header: string, body: string): Promise<boolean> {
+  const end = new Date(Date.now() + MESSAGE_DAYS * 86400_000).toISOString();
+  const response = await request(env, 'POST', `loyaltyObject/${objectId(env, memberCode)}/addMessage`, {
+    message: { id, header, body, messageType: 'TEXT_AND_NOTIFY', displayInterval: { end: { date: end } } },
+  });
+  if (response.status === 404) return false;
+  await raiseForStatus(response);
+  return ((await response.json()) as Doc).resource?.hasUsers !== false;
+}
+
 /** Mark an issued pass expired (Google greys it out). False if the customer never saved one. */
 export async function expireObject(app: App, memberCode: string): Promise<boolean> {
   const oid = objectId(app.env, memberCode);

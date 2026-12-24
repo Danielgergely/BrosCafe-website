@@ -308,7 +308,7 @@
       async send() {
         const addr = email.value.trim();
         if (S.guard) return previewPanel('Ez egy előnézet: a valódi oldalon itt elküldjük a belépő linket az e-mail-címedre, és elkészül a kártyád.', 'Másik e-mail-címet adok meg');
-        const data = await post('auth/request-link', { email: addr, first_name: name.value.trim(), lang: B.lang, ref: new URLSearchParams(location.search).get('ref') || undefined });
+        const data = await post('auth/request-link', { email: addr, first_name: name.value.trim(), messages: form.elements.messages.checked, lang: B.lang, ref: new URLSearchParams(location.search).get('ref') || undefined });
         // a new address: nothing was created or sent yet, ask for the name first
         if (data && data.needs_name) { nameBox.hidden = false; name.required = true; name.focus(); return null; }
         store.set('bros-last-email', addr, localStorage);

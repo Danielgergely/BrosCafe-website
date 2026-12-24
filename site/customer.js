@@ -149,6 +149,7 @@
     <div class="acct__row"><a class="btn" href="/card/${encodeURIComponent(m.code)}">${tx('loyalty.openWalletCard')}</a><a class="btn btn--ghost" href="${GAME}">${tx('game.playWhileYouWait')}</a></div>
   </div>
   <div class="acct__side">
+    <div class="paper" id="msgs" data-testid="account-messages"></div>
     <div class="paper plant" id="plant" data-testid="account-plant" hidden></div>
     <div class="paper" data-testid="account-rewards"><h2 class="label">${tx('account.rewardsTitle')}</h2><p class="big">${ico('gift')}${tx('account.rewardsAvailable', { n: m.reward_ready ? 1 : 0 })}</p></div>
     <div class="paper acct-orders" id="orders" hidden><h2 class="label">${X('RENDELÉSEIM', 'MY ORDERS')}</h2><div id="order-list"></div></div>
@@ -171,6 +172,7 @@
     wallet(app, m.code);
     orders();
     plant(m);
+    messages(m.messages);
     $('[data-share]').addEventListener('click', async () => {
       try {
         if (navigator.share) { await navigator.share({ title: 'Bros Cafe', text: tx('account.inviteMessage'), url: invite }); return; }
@@ -211,6 +213,18 @@
     expired: ['Lejárt', 'Expired'],
   };
   const SHOW = 5;
+  // messages on the Wallet card: only for those who say yes here or at sign-up
+  function messages(on) {
+    const box = $('#msgs');
+    box.innerHTML = `<h2 class="label">${tx('messages.title')}</h2><p>${tx(on ? 'messages.isOn' : 'messages.ask')}</p>
+      ${on ? `<button class="link" type="button">${tx('messages.off')}</button>` : `<button class="btn" type="button">${tx('messages.on')}</button>`}`;
+    const b = $('button', box);
+    b.onclick = async () => {
+      b.disabled = true;
+      try { messages((await api('customer/messages', { method: 'POST', body: { on: !on }, auth: true })).on); toast(tx(on ? 'messages.nowOff' : 'messages.nowOn')); }
+      catch (e) { b.disabled = false; toast(message(e, tx('common.somethingWrong'))); }
+    };
+  }
   // the coffee plant (plant.js draws it); "Nem érdekel" hides it, the settings link brings it back
   function plant(m) {
     const box = $('#plant'), on = $('[data-plant-on]'), p = m.plant;

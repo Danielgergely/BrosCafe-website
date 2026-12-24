@@ -34,6 +34,7 @@ export function publicView(app: App, doc: Doc): Doc {
     free_coffees: get(doc, 'free_coffees', 0),
     opening_status: get(doc, 'opening_status', 'reserved'),
     created_at: doc.created_at,
+    messages: doc.card_messages?.on ?? null, // null: never asked
     ...tiers.summary(doc),
   };
 }
@@ -55,13 +56,14 @@ function newDocument(app: App, name: string, email: string): Doc {
   };
 }
 
-export async function create(app: App, name: string, email: string, lang = 'hu', referredBy?: string | null): Promise<Doc> {
+export async function create(app: App, name: string, email: string, lang = 'hu', referredBy?: string | null, cardMessages?: Doc | null): Promise<Doc> {
   const doc: Doc = { ...newDocument(app, name, email), lang };
   if (referredBy) {
     // Credited only when this member is actually served, see creditReferrer().
     doc.referred_by = referredBy;
     doc.referral_credited = false;
   }
+  if (cardMessages) doc.card_messages = cardMessages;
   await app.db.members.insertOne({ ...doc });
   // Record the bonus in the history, so a card that starts at 5 is explained.
   await log(app, doc.code, doc.name, 'customer', REGISTRATION, 0, doc.stamps, false, false);
@@ -96,6 +98,7 @@ export async function erase(app: App, code: string): Promise<Doc | null> {
     analytics_events: (await app.db.analytics_events.deleteMany({ code })).deletedCount,
     // Runs carry the player's first name and the leaderboard reads it from there.
     game_runs: (await app.db.game_runs.deleteMany({ code })).deletedCount,
+    card_messages: (await app.db.d1.prepare('DELETE FROM card_message_sends WHERE code = ?').bind(code).run()).meta.changes ?? 0,
     // Kept when the pass was voided, so the phone can still be told and fetch the closed version.
     wallet_registrations: doc.wallet_serial
       ? passVoided ? 0 : (await app.db.wallet_registrations.deleteMany({ serial: doc.wallet_serial })).deletedCount

@@ -196,6 +196,8 @@ const PASS_STRINGS: Record<string, Strings> = {
     one_more: 'One more coffee → FREE COFFEE',
     many: '{n} coffees until your free coffee',
     welcome: 'Welcome to Bros Cafe ☕',
+    news_label: 'Messages', news_on: 'Messages are on. We will tell you here when we have something nice.',
+    news_off: 'Want to hear about our offers? Switch it on here: {url}',
   },
   hu: {
     desc: 'Bros Cafe Hűségkártya', club: 'Hűségklub', member: 'Tag',
@@ -217,6 +219,8 @@ const PASS_STRINGS: Record<string, Strings> = {
     one_more: 'Még egy kávé → INGYEN KÁVÉ',
     many: 'Még {n} kávé az ingyen kávéig',
     welcome: 'Üdv a Bros Cafénál ☕',
+    news_label: 'Üzenetek', news_on: 'Az üzenetek bekapcsolva. Itt szólunk, ha van valami jó hírünk.',
+    news_off: 'Szóljunk az ajánlatainkról? Itt kapcsolhatod be: {url}',
   },
 };
 
@@ -227,6 +231,26 @@ function required(env: Env, k: string): string {
   const v = env[k];
   if (v === undefined || v === null) throw new Error(`KeyError: '${k}'`);
   return String(v);
+}
+
+/**
+ * The café's messages, on the back of the card. A new value shows on the lock screen through changeMessage, which only
+ * the cards of members who said yes carry. Saying yes changes the value too, so the phone confirms it.
+ */
+function newsField(env: Env, member: Doc, L: Strings): Doc {
+  if (member.card_messages?.on !== true && !member.card_message) return { key: 'news', label: L.news_label, value: fmt(L.news_off, { url: `${env.FRONTEND_URL}/fiok/` }) };
+  return { key: 'news', label: L.news_label, value: member.card_message?.text ?? L.news_on, ...(giftNote(member) ? {} : { changeMessage: '%@' }) };
+}
+
+const GIFT_NOTE_HOURS = 48;
+/**
+ * A gift stamp explains itself through the stamp count, the one field every card already on a phone has. Only while
+ * the count is still that of the gift, and not for long: the next coffee must not say Merry Christmas again.
+ */
+function giftNote(member: Doc): string | null {
+  const m = member.card_message;
+  if (m?.stamps === undefined || m.stamps !== member.stamps || Date.now() - Date.parse(m.at) > GIFT_NOTE_HOURS * 3600_000) return null;
+  return `${m.text} (%@)`;
 }
 
 function buildPassDict(
@@ -294,7 +318,7 @@ function buildPassDict(
       altText: barcodeMsg,
     }],
     storeCard: {
-      headerFields: [{ key: 'left', label: headerLabel, value: headerValue }],
+      headerFields: [{ key: 'left', label: headerLabel, value: headerValue, ...(giftNote(member) ? { changeMessage: giftNote(member) } : {}) }],
       primaryFields: [{ key: 'member', label: nameLine, value: get(member, 'name', '') }],
       // The stamps live in the strip artwork, so this row carries the running totals.
       secondaryFields: [
@@ -305,6 +329,7 @@ function buildPassDict(
       auxiliaryFields: [],
       backFields: [
         { key: 'status', label: L.status_label, value: relevant },
+        newsField(env, member, L),
         { key: 'how', label: L.how_label, value: fmt(L.how_value, { n: requiredStamps }) },
         { key: 'tier', label: L.tier_label, value: tierLine(L, member) },
         { key: 'cafe', label: L.cafe_label, value: get(cafe, 'address', '') },

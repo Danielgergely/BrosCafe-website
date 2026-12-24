@@ -6,6 +6,7 @@ import { HttpError, Invalid, queryInt, type Ctx, type Router } from '../http';
 import { requireAdmin } from '../security';
 import { settings } from '../config';
 import { nowIso } from '../util';
+import * as cardMessages from '../services/card_messages';
 import * as analytics from '../services/analytics';
 import * as drinks from '../services/drinks';
 import * as appSettings from '../services/app_settings';
@@ -266,6 +267,36 @@ export function register(api: Router) {
       if (v) query[k] = v;
     }
     return c.db.transactions.find(query, { sort: { at: -1 }, limit });
+  });
+
+  // ---------------------------------------------------------------- messages on the card
+  admin('get', '/messages', (c) => cardMessages.overview(c));
+
+  admin('post', '/messages', async (c, user) => {
+    const inv = new Invalid();
+    const { values: v } = model(await c.json(), {
+      hu: { check: vStr, required: true },
+      en: { check: vStr, def: () => '' },
+      audience: { check: vStr, def: () => '' },
+      codes: { check: vStrList, required: true },
+      double: { check: vBool, def: () => false },
+      gift: { check: vBool, def: () => false },
+    }, inv);
+    inv.throwIfAny();
+    const hu = v.hu.trim(), en = v.en.trim();
+    if (!hu || [hu, en].some((t) => t.length > cardMessages.MAX_LENGTH || /[[\]]/.test(t))) throw new HttpError(400, 'The message is empty, too long or has an unfilled [gap]');
+    return cardMessages.create(c, user.email, { hu, en, audience: v.audience.slice(0, 200), codes: v.codes, double: v.double, gift: v.gift });
+  });
+
+  /** Sends the next few; the page repeats this until `waiting` is 0 (the cron finishes if the page is closed). */
+  admin('post', '/messages/{id}/send', (c) => cardMessages.sendSome(c, c.params.id));
+
+  admin('put', '/double-stamps', async (c) => {
+    const inv = new Invalid();
+    const { values } = model(await c.json(), { on: { check: vBool, required: true } }, inv);
+    inv.throwIfAny();
+    await cardMessages.setDouble(c, values.on);
+    return { double_today: await cardMessages.doubleToday(c) };
   });
 
   // ---------------------------------------------------------------- settings

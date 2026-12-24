@@ -4,6 +4,7 @@ import { HttpError, Invalid, int, optStr, type Ctx, type Router } from '../http'
 import type { Doc } from '../db';
 import { settings } from '../config';
 import { getCurrentUser } from '../security';
+import * as cardMessages from '../services/card_messages';
 import * as drinks from '../services/drinks';
 import * as email from '../services/email';
 import * as members from '../services/members';
@@ -83,7 +84,7 @@ export function register(api: Router) {
     if (doc.reward_ready) throw new HttpError(400, 'Reward is ready — redeem the free coffee first');
 
     const previous = doc.stamps;
-    const stamps = previous + 1;
+    const stamps = Math.min(required, previous + ((await cardMessages.doubleToday(c)) ? 2 : 1));
     const rewardReady = stamps >= required;
     const changes = { ...(await plant.water(c, doc)), stamps, total_coffees: doc.total_coffees + 1, reward_ready: rewardReady };
 
@@ -105,7 +106,7 @@ export function register(api: Router) {
         console.warn(`Reward email failed: ${(e as Error)?.message ?? e}`);
       }
     }
-    return card(c, doc);
+    return { ...(await card(c, doc)), added: stamps - previous };
   });
 
   api.post('/scan/{code}/redeem', async (c) => {
@@ -117,10 +118,11 @@ export function register(api: Router) {
     const code: string = doc.code;
     const drink = await chosen(c, body);
     const previous = doc.stamps;
-    const changes = { ...(await plant.water(c, doc)), stamps: 0, reward_ready: false, rewards_redeemed: doc.rewards_redeemed + 1 };
+    // a gift stamp that arrived while the card was full starts the next one
+    const changes = { ...(await plant.water(c, doc)), stamps: doc.gift_stamps ?? 0, gift_stamps: 0, reward_ready: false, rewards_redeemed: doc.rewards_redeemed + 1 };
 
     await apply(c, code, changes, doc);
-    await members.log(c, code, doc.name, user.email, members.REWARD_REDEEMED, previous, 0, true, false, drink);
+    await members.log(c, code, doc.name, user.email, members.REWARD_REDEEMED, previous, doc.stamps, true, false, drink);
     return card(c, doc);
   });
 

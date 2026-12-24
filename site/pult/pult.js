@@ -236,13 +236,13 @@
     run(`/scan/${encodeURIComponent(member.code)}/${kind}`, body, (data) => {
       const wasAlwaysFree = data.always_free;
       member = data; freeMode = false;
-      const text = kind === 'redeem-free' ? t('Ingyen kávé átadva') : kind === 'redeem' ? t('Ingyen kávé beváltva') : wasAlwaysFree ? t('Ingyen kávé beváltva') : t(data.reward_ready ? 'Megvan a jutalom — jár az ingyen kávé.' : 'Kávé hozzáadva');
-      done = { text: (drink ? dname(drink) + ' · ' : '') + text, undo: kind === 'add-coffee' && !wasAlwaysFree, more: kind === 'add-coffee' && !data.reward_ready && !wasAlwaysFree };
+      const text = kind === 'redeem-free' ? t('Ingyen kávé átadva') : kind === 'redeem' ? t('Ingyen kávé beváltva') : wasAlwaysFree ? t('Ingyen kávé beváltva') : t(data.reward_ready ? 'Megvan a jutalom — jár az ingyen kávé.' : data.added === 2 ? 'Kávé hozzáadva, dupla pecséttel' : 'Kávé hozzáadva');
+      done = { text: (drink ? dname(drink) + ' · ' : '') + text, undo: kind === 'add-coffee' && !wasAlwaysFree, added: data.added || 1, more: kind === 'add-coffee' && !data.reward_ready && !wasAlwaysFree };
       renderMember(); say(text, 'ok');
     });
   }
   function undo() {
-    run(`/scan/${encodeURIComponent(member.code)}/adjust`, { delta: -1 }, (data) => { member = data; done = null; renderMember(); say(t('Javítva (−1 kávé)'), 'ok'); });
+    run(`/scan/${encodeURIComponent(member.code)}/adjust`, { delta: -done.added }, (data) => { member = data; done = null; renderMember(); say(t('Javítva (−1 kávé)'), 'ok'); });
   }
   function revealOpening() { run(`/scan/${encodeURIComponent(member.code)}/opening/reveal`, undefined, (d) => { offer = d.offer; renderMember(); }); }
   function redeemOpening() {

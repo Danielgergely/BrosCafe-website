@@ -3,7 +3,8 @@ import type { App } from '../http';
 import type { Doc } from '../db';
 import { settings } from '../config';
 import { isoAt, nowIso, tokenUrlsafe, uuidHex } from '../util';
-import { publicView } from './members';
+import { get, publicView } from './members';
+import * as tiers from './tiers';
 import { read as readAppSettings } from './app_settings';
 import * as apple from '../wallet/apple';
 import * as google from '../wallet/google';
@@ -31,7 +32,7 @@ export async function buildPkpass(app: App, member: Doc, lang?: string | null): 
   await ensureIdentity(app, member);
   return apple.buildPkpass(
     app,
-    { ...publicView(app, member), name: member.name, plant: member.plant }, // plant: the v2 strip's variant
+    { ...publicView(app, member), name: member.name, plant: member.plant, card_messages: member.card_messages, card_message: member.card_message }, // plant: the v2 strip's variant
     settings(app.env).cafe,
     await readAppSettings(app),
     member.wallet_serial,
@@ -111,6 +112,35 @@ export async function notifyUpdate(app: App, code: string): Promise<void> {
 
   if (appleOn) await notifyApple(app, member);
   if (googleOn) await notifyGoogle(app, member);
+}
+
+export type Delivery = 'sent' | 'failed' | 'skipped';
+
+/** Put a message on the member's card and light up the phone. `stamped`: it came with a gift stamp, just added.
+ * 'skipped' = no card on any phone (any more). */
+export async function sendCardMessage(app: App, member: Doc, id: string, text: string, stamped = false): Promise<Delivery> {
+  let result: Delivery = 'skipped';
+
+  if (apple.isConfigured(app.env) && member.wallet_serial) {
+    const registrations = await app.db.wallet_registrations.find({ serial: member.wallet_serial }, { limit: 500 });
+    const tokens = registrations.filter((r) => r.push_token).map((r) => r.push_token as string);
+    // Wallet only speaks up when the text changes: an invisible space makes a repeated message a new one.
+    const shown = member.card_message?.text === text ? `${text}\u200B` : text;
+    await app.db.members.updateOne({ code: member.code }, { $set: { card_message: { id, text: shown, at: nowIso(), ...(stamped ? { stamps: member.stamps } : {}) }, wallet_updated_at: nowIso() } });
+    if (tokens.length) result = (await apple.pushToDevices(app.env, tokens)) ? 'sent' : 'failed';
+  }
+
+  if (google.isConfigured(app.env) && member.google_object_id) {
+    if (stamped) await notifyGoogle(app, { ...member, ...tiers.summary(member), stamps_required: tiers.stampsRequired(member, settings(app.env)) });
+    try {
+      if (await google.addMessage(app.env, member.code, id, get(settings(app.env).cafe, 'name', 'Bros Cafe'), text)) result = 'sent';
+    } catch (exc) {
+      await bumpStat(app, 'google_push_failures');
+      console.warn(`Google message for ${member.code} failed: ${exc}`);
+      if (result === 'skipped') result = 'failed';
+    }
+  }
+  return result;
 }
 
 /** wallet_stats holds a single document (Python's {"_id": "stats"}), hence the empty filter. */
